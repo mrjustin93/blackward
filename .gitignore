@@ -1,0 +1,17 @@
+# Godot's generated imports, editor state, and shader cache
+.godot/
+.DS_Store
+Thumbs.db
+# Exports and local configuration
+/build/
+/Blackward.exe
+/Blackward.pck
+*.zip
+*.log
+.env
+.env.*
+!.env.example
+export_credentials.cfg
+# Generated inspection screenshots
+/*.png
+/*.png.import

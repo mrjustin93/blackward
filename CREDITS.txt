@@ -1,0 +1,20 @@
+INFECTED CHARACTER ASSETS
+========================
+
+"Zombie Walker", "Zombie Nurse", "Zombie Runner", "Zombie Soldier" and
+"Zombie Brute" by vinish.dev (https://vinish.dev/free-3d-models/).
+Source collection: https://vinish.dev/free-3d-models/zombies
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+Legal code: https://creativecommons.org/licenses/by/4.0/legalcode
+
+Adaptations for BLACKWARD v0.5: material adjustments and clothing colours,
+runtime scaling, bone-attached medical/neural implants and identification,
+animation playback, blending and gameplay integration. The original asset
+copyright notices remain embedded in the GLB source files.
+
+These assets may be used, modified and redistributed under CC BY 4.0.
+Preserve attribution and identify modifications when redistributing them.
+No endorsement by the original creator is implied.
+
+Godot engine license and third-party notices are included separately.
