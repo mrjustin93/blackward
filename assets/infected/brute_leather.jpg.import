@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b5f4qpuc2ta5l"
-path="res://.godot/imported/brute_leather.jpg-442c62e2ee9748b9c1a797843cf3b4a1.ctex"
+path.s3tc="res://.godot/imported/brute_leather.jpg-442c62e2ee9748b9c1a797843cf3b4a1.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "4886df02f5fac6a7e09ddd3b4a5724c8"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/infected/brute_leather.jpg"
-dest_files=["res://.godot/imported/brute_leather.jpg-442c62e2ee9748b9c1a797843cf3b4a1.ctex"]
+dest_files=["res://.godot/imported/brute_leather.jpg-442c62e2ee9748b9c1a797843cf3b4a1.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

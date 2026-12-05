@@ -1,0 +1,16 @@
+{
+  "version": "0.5.3",
+  "method": "Built-in OpenAI image generation/edit",
+  "purpose": "Approved menu artwork, extracted without interface text for real Godot controls",
+  "field": {
+    "asset": "menu_field.png",
+    "concept": "field-clean-main-menu-v6.png",
+    "sha256": "5ABE1F9739813F52F6F9AA521CCEFE2F68C76D9C8B194D77264EC697D8267CBC"
+  },
+  "wards": {
+    "asset": "menu_wards.png",
+    "concept": "wards-clean-main-menu-v4.png",
+    "sha256": "94C56CC669A2CDF60711A82BF921AA3A82B6A29CF99ED164C28F66F67AD98726"
+  },
+  "prompt": "menu-artwork-prompt.txt"
+}

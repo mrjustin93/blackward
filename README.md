@@ -4,7 +4,9 @@ A fast first-person horror shooter set in ten enclosed wards of an abandoned,
 slightly futuristic asylum. Built for fast runs, with infected patients and staff,
 shotgun and rifle combat, abilities, rechargeable grenades, and jump scares.
 
-Current source baseline: **v0.5.1**, including Xbox hot swap and the flight-controller filter.
+Current update: **v0.5.5**, with new encounters in The Field: the opening hare waits for your first steps before leaping toward your face, hidden treeline zombies rush when approached, three infected enter the Japanese Church after power is restored, and two more flank from the far side as you leave. Hares now have a 10% chance to drop supplies, and the samurai pursues much farther along the relay-to-Japanese Church trail, including when provoked by a shot.
+
+The v0.5.4 improvements remain: darker Field nights, attacking/leaping hares whose dead eyes stop glowing, fast boss sprints and sword swings, larger frag visuals and silent player footsteps in both maps. The compact horror HUD, illustrated menus, darker minimaps and supply drops are retained. The original Wards layout, enemy balance and progression remain unchanged.
 
 ![Gameplay preview](docs/Preview.png)
 
@@ -23,6 +25,20 @@ models, textures, and audio are included; Git LFS and external asset downloads a
 Alternatively, with Godot on your PATH, run `godot --path .` or `godot --editor --path .`.
 On Windows, `Play.cmd`, `Edit-in-Godot.cmd`, and `Build.cmd` accept an optional
 `GODOT_BIN` environment variable pointing to your Godot executable.
+
+### Choose a map
+
+Double-click `Play.cmd` and choose **The Wards** or **The Field** directly on the main menu. Click a map or use Left/Right (Xbox D-pad) to preview it; Up/Down selects **Play**, **Controls**, or **Quit**, and Enter/A confirms. Controls includes keyboard/controller help and controller settings. This release is single-player; multiplayer menu entries are hidden and the existing network code is retained for future development.
+
+The shared pause menu shows a larger map with your position. During play, the darker north-up minimap shows your heading in teal and your objective in amber. Health pouches and ammo cases are collected automatically nearby; health restores up to 24 HP and each ammo case gives 6 shells plus 25 rifle rounds.
+
+The playable field is 80 by 240 metres, ending at the treeline. The survey map is an overhead render of the level. Infected encounters surround the Japanese Church mission and relay, six additional groups occupy the southern meadow as you explore, and 67 hares inhabit the meadow and its southern extension.
+
+Each hare rolls for a supply drop once on death: a 10% total chance, with health chosen one third of the time and ammo two thirds. Checkpoint state preserves the random sequence and dead hares, preventing duplicate death rewards.
+
+The Field shares the original weapons, abilities, grenades, infected, supplies and combat sounds. From the southern spawn, head north across the tall grass to reach the timber Japanese Church, throw the breaker with **E / A**, then return to the field relay. To switch maps mid-run, pause with **Esc / Start**, then choose **Level select**. Controller settings and control help are available from both the main and pause menus.
+
+![In-game views of the meadow, Japanese Church, and infected hare](docs/Night-Field.jpg)
 
 ## Controls
 
@@ -46,8 +62,12 @@ yokes, and pedals are ignored. Controller settings are accessible from the menu.
 - `game.gd`: game flow, player movement, combat, abilities, and controller routing.
 - `level.gd`: ten-ward layout, props, collision, and navigation.
 - `infected.gd` / `infected_visual.gd`: enemy behavior, rigged models, and animation.
+- `field_encounters.gd`: Field treeline rushes, Japanese Church entry/flank encounters and their routing/checkpoint state.
 - `visuals.gd`: weapon visuals; `grenade.gd`: grenade behavior.
-- `hud.gd` / `control_hints.gd`: interface and input-specific prompts.
+- `hud.gd` / `hud_map.gd`: shared gameplay interface and actual map geography.
+- `menu_ui.gd` / `ui_theme.gd` / `control_hints.gd`: menus, typography and input-specific prompts.
+- `pickup_visual.gd`: cached health pouch and ammunition case meshes.
+- `frag_visual.gd`: bounded contextual frag flash, dust, debris, sparks and grounded marks.
 - `gamepad_filter.gd`: supported controller policy.
 - `assets/` / `audio/`: editable runtime assets.
 - `*_checks.gd`: automated behavior checks.
@@ -65,6 +85,10 @@ godot --headless --path . --script res://flight_input_checks.gd --quit-after 180
 godot --headless --path . --script res://controller_checks.gd --quit-after 1800 -- --controller-test
 godot --headless --path . --script res://mechanics_checks.gd --quit-after 900 -- --mechanics-test
 godot --headless --path . --script res://infected_checks.gd --quit-after 900
+godot --headless --path . --script res://night_field_checks.gd --quit-after 4800
+godot --headless --path . --script res://hare_behavior_checks.gd --quit-after 2400
+godot --headless --path . --script res://field_boss_checks.gd --quit-after 7200
+godot --headless --path . --script res://field_encounter_checks.gd --quit-after 7200
 ```
 
 These verify simulated input and game behavior. They do not replace visual review,
@@ -75,6 +99,7 @@ physical controller checks, or playing through the game.
 Install export templates matching your Godot version. Create a `build` folder and
 export the **Windows Desktop** preset to `build/Blackward.exe`, or run `Build.cmd`.
 Share both the exported executable and its PCK. Exports stay out of Git.
+For a portable playtest with a bundled engine, run `tools/Build-UI-Playtest.ps1 -Engine <path-to-Godot.exe>`. It creates a separate v0.5.5 folder and ZIP without overwriting earlier releases.
 
 ## Collaboration and asset rights
 

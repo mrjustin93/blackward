@@ -58,5 +58,7 @@ func run() -> void:
 	game.queue_free()
 	await process_frame
 	await process_frame
+	# Let the audio mixer release the five death voices after their owners exit.
+	await create_timer(.25).timeout
 	print("ALL INFECTED VISUAL CHECKS PASSED.")
 	quit()

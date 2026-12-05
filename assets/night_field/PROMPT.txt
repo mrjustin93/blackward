@@ -1,0 +1,7 @@
+Night Field uses original art made for this map. The chapel, equipment, terrain, grass and trees are constructed from Godot meshes. The prepared textures and animated hare GLB are included for offline play.
+
+Surface atlas: four orthographic, evenly lit material samples of weathered horizontal gray clapboard, vertically furrowed cedar bark, forest-floor duff and a gravel pasture path. Albedo tiles were sliced, their opposite edges blended for repetition, and artistic normal and roughness textures derived from luminance.
+
+Foliage atlas: isolated cedar spray, fir tip, sword fern frond and dry oat seed head on transparency. The textures sit on folded, curved mesh cards. Glass atlas: an eight-point star rose and an oat-and-moon lancet, made for the fictional chapel facade.
+
+The surface, plant, glass and hare-pelt imagery was generated using ImageGen. The source texture atlases are in tools/night_field_sources. Run tools/night_field_materials.py to prepare the outdoor materials. The hare model, articulated node hierarchy and Listen, Coil and Bound clips were authored specifically for this map. Run tools/night_field_hare.py to rebuild the GLB using its extracted pelt texture. Meadow ambience, footsteps, reed rush, hare rasp and bell were synthesized with tools/night_field_audio.py.

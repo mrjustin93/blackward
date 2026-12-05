@@ -12,9 +12,34 @@ Adaptations for BLACKWARD v0.5: material adjustments and clothing colours,
 runtime scaling, bone-attached medical/neural implants and identification,
 animation playback, blending and gameplay integration. The original asset
 copyright notices remain embedded in the GLB source files.
+Night Field adapts Zombie Nurse with a sailor collar, neckerchief and pleated overskirt.
+The field variants also add a hair clip, cloudy eye and crawling animation.
+The samurai adapts Zombie Walker with a cloth robe, sword and custom attack animation.
 
 These assets may be used, modified and redistributed under CC BY 4.0.
 Preserve attribution and identify modifications when redistributing them.
 No endorsement by the original creator is implied.
 
 Godot engine license and third-party notices are included separately.
+
+UI UPDATE / v0.5.2
+=================
+Cormorant Garamond by the Cormorant Project Authors and Inter by the Inter
+Project Authors, distributed under the SIL Open Font License 1.1.
+Sources: https://github.com/google/fonts/tree/main/ofl/cormorantgaramond
+         https://github.com/google/fonts/tree/main/ofl/inter
+Full copyright and license notices: assets/ui/fonts/cormorantgaramond-OFL.txt
+and assets/ui/fonts/inter-OFL.txt (also included beside the playtest).
+The menu backgrounds are captures of the existing BLACKWARD maps.
+The health pouch and ammunition case use original procedural meshes and markings.
+
+HORROR INTERFACE / v0.5.3
+========================
+Oswald by the Oswald Project Authors, SIL Open Font License 1.1.
+Source: https://github.com/google/fonts/tree/main/ofl/oswald
+Full copyright and license: assets/ui/fonts/oswald-OFL.txt (included in playtest).
+The condensed bold menu title is a runtime variation of Cormorant Garamond.
+The new Field and Wards menu illustrations were generated and edited with OpenAI
+image generation from the approved BLACKWARD menu concepts. The illustrations
+are menu artwork; original level geometry and character models are unchanged.
+Frag dust, debris, sparks, flash and ground marks are original procedural effects.

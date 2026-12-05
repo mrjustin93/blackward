@@ -2,11 +2,18 @@ extends Node3D
 
 const Enemy = preload("res://infected.gd")
 const Hud = preload("res://hud.gd")
+const MenuUi = preload("res://menu_ui.gd")
+const PickupVisual = preload("res://pickup_visual.gd")
 const Hints = preload("res://control_hints.gd")
 const GamepadFilter = preload("res://gamepad_filter.gd")
 const Grenade = preload("res://grenade.gd")
+const FragVisual = preload("res://frag_visual.gd")
 const Level = preload("res://level.gd")
 const Visuals = preload("res://visuals.gd")
+const Field = preload("res://night_field.gd")
+const Flamer = preload("res://field_flamer.gd")
+@export var field_mode := false
+var selected_level := 0
 var names := ["ADMISSIONS","PATIENT WARD","NEURAL THERAPY","REFECTORY","ISOLATION","MAINTENANCE","SURGICAL WING","RECREATION","CONTAINMENT","ASSEMBLY"]
 var state := "menu"
 var player: CharacterBody3D
@@ -24,6 +31,9 @@ var grenade_recharge := 6.0
 var throw_time := 0.0
 var burn_zones: Array[Dictionary] = []
 var blackout_time := 0.0
+const BATTERY_SECONDS := 45.0
+const BATTERY_REFILL := 18.0
+var battery_charge := BATTERY_SECONDS
 var ward_age := 0.0
 var breath_played := false
 var camera: Camera3D
@@ -38,6 +48,11 @@ var last_pad_input := 0
 var displayed_weapon := 0
 var weapon_change := 0.0
 var hud: Control
+var menu_ui: Control
+var preferences := preload("res://player_settings.gd").new()
+var controls_from := "menu"
+var pickup_message := ""
+var pickup_flash := 0.0
 var world: Node3D
 var level: Node3D
 var gun_models: Array[Node3D] = []
@@ -67,6 +82,8 @@ var elapsed := 0.0
 var best := 0.0
 var splits: Array[float] = []
 var kills := 0
+var bunny_kills := 0
+var headshots := 0
 var shot_cd := 0.0
 var dash_cd := 0.0
 var dash_time := 0.0
@@ -79,7 +96,6 @@ var pitch := 0.0
 var age := 0.0
 var banner := ""
 var banner_time := 0.0
-var foot_timer := 0.0
 var rng := RandomNumberGenerator.new()
 var smoke_test := false
 var capture := false
@@ -90,21 +106,25 @@ var debug_tick := 0
 var test_stage := 0
 
 func _ready() -> void:
+	get_viewport().size_changed.connect(update_web_resolution)
 	rng.seed = 481516
 	smoke_test = "--smoke-test" in OS.get_cmdline_user_args()
 	capture = "--capture" in OS.get_cmdline_user_args()
 	bot_run = "--bot-run" in OS.get_cmdline_user_args()
 	make_materials()
-	for key in ["shot","auto","hit","death","scare","door","step","hum","pickup","breath","slam","blast"]:
+	for key in ["shot","auto","hit","death","scare","door","hum","pickup","breath","slam","blast"]:
 		sounds[key] = load("res://audio/"+key+".wav")
 	var cfg := ConfigFile.new()
 	if cfg.load("user://records-v04.cfg") == OK:
 		best = float(cfg.get_value("run","best",0.0))
+	preferences.load_preferences()
+	update_web_resolution()
 	load_controller_settings()
 	Input.joy_connection_changed.connect(pad_connection)
-	setup_environment()
+	if not field_mode: setup_environment()
 	build_world()
 	build_player()
+	camera.attributes.exposure_multiplier = preferences.brightness/100.0
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	hud = Control.new()
@@ -113,15 +133,32 @@ func _ready() -> void:
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hud)
+	menu_ui = MenuUi.new()
+	layer.add_child(menu_ui)
+	menu_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	menu_ui.setup(self)
+	selected_level = 1 if field_mode else int(get_tree().get_meta("ui_selected_level",0))
+	if get_tree().has_meta("ui_selected_level"): get_tree().remove_meta("ui_selected_level")
+	if not field_mode and get_tree().has_meta("ui_open_map_select"):
+		get_tree().remove_meta("ui_open_map_select")
+		state = "menu"
+		sync_cursor()
 	var ambience := AudioStreamPlayer.new()
+	ambience.bus = "Effects"
 	ambience.stream = sounds.hum
 	ambience.volume_db = -23
 	add_child(ambience)
 	if DisplayServer.get_name() != "headless":
 		ambience.play()
-	if smoke_test or capture or bot_run or get_tree().has_meta("restart_run"):
-		get_tree().remove_meta("restart_run")
+	if get_tree().has_meta("field_pad"):
+		set_input_scheme(true,int(get_tree().get_meta("field_pad")))
+		get_tree().remove_meta("field_pad")
+	if field_mode or smoke_test or capture or bot_run or get_tree().has_meta("restart_run"):
+		if get_tree().has_meta("restart_run"): get_tree().remove_meta("restart_run")
 		begin_run()
+		if field_mode and get_tree().has_meta("chapel_retry"):
+			level.restore_checkpoint(get_tree().get_meta("chapel_retry"))
+			get_tree().remove_meta("chapel_retry")
 	if smoke_test:
 		print("CHECK: world built, %d wards, %d infected, %d gates" % [names.size(),enemies.size(),gates.size()])
 		assert(gates.size() == 10 and enemies.size() > 35)
@@ -132,6 +169,16 @@ func _ready() -> void:
 		capture_sequence()
 
 
+
+func update_web_resolution() -> void:
+	var viewport := get_viewport()
+	var pixels := Vector2(get_window().size)
+	if pixels.x > 0 and pixels.y > 0:
+		var target: Vector2i = preferences.RESOLUTIONS[preferences.resolution]
+		if target!=Vector2i.ZERO and (preferences.fullscreen or OS.has_feature("web")):
+			viewport.scaling_3d_scale = clampf(minf(target.x/pixels.x,target.y/pixels.y),.25,1.)
+		else:
+			viewport.scaling_3d_scale = 1.
 
 func capture_sequence() -> void:
 	state = "photo"
@@ -380,7 +427,7 @@ func setup_environment() -> void:
 
 func build_world() -> void:
 	level = Node3D.new()
-	level.set_script(Level)
+	level.set_script(Field if field_mode else Level)
 	level.game = self
 	add_child(level)
 	world = level
@@ -388,6 +435,17 @@ func build_world() -> void:
 
 
 func spawn_enemy(ward: int, pos: Vector3, kind: int) -> void:
+	if field_mode and level.reserve.has(kind) and not level.reserve[kind].is_empty():
+		var ready: CharacterBody3D = level.reserve[kind].pop_back()
+		ready.ward = ward
+		ready.position = pos
+		ready.set_meta("spawn_point",pos)
+		ready.collision_layer = 2
+		ready.collision_mask = 5
+		ready.visible = ward==current_ward
+		ready.set_physics_process(true)
+		enemies.append(ready)
+		return
 	var e := CharacterBody3D.new()
 	e.set_script(Enemy)
 	e.game = self
@@ -399,10 +457,12 @@ func spawn_enemy(ward: int, pos: Vector3, kind: int) -> void:
 	e.collision_mask = 5
 	world.add_child(e)
 	e.position = pos
+	if field_mode: e.set_meta("spawn_point",pos)
 	var col := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.32 if kind != 3 else 0.50
 	capsule.height = 1.9 if kind != 3 else 2.55
+	if field_mode and kind == 1: capsule.height = 0.96
 	col.shape = capsule
 	e.add_child(col)
 	col.position.y = capsule.height/2
@@ -430,11 +490,16 @@ func build_player() -> void:
 	camera = Camera3D.new()
 	camera.position.y = 1.65
 	camera.fov = 88
-	camera.far = 80
+	camera.far = 225 if field_mode else 80
 	camera.near = 0.055
 	camera.attributes = CameraAttributesPractical.new()
 	player.add_child(camera)
-	player.position = level.cell_to_world(level.rooms[0].entry)-Vector3(0,0,1.2)
+	if field_mode:
+		level.actor = player
+		player.position = Field.PLAYER_START+Vector3.UP*(level.ground.elevation(Field.PLAYER_START)+.12)
+		player.rotation.y = -.08
+	else:
+		player.position = level.cell_to_world(level.rooms[0].entry)-Vector3(0,0,1.2)
 
 	lamp = SpotLight3D.new()
 	lamp.name = "FlashlightCore"
@@ -450,7 +515,7 @@ func build_player() -> void:
 	lamp.shadow_normal_bias = 0.7
 	lamp.light_cull_mask = 1
 	lamp.shadow_caster_mask = 1
-	lamp.light_projector = flashlight_pattern()
+	lamp.light_projector = Visuals.flashlight_pattern()
 	camera.add_child(lamp)
 	lamp.position = Vector3(0.04,-0.025,-0.07)
 	lamp_spill = SpotLight3D.new()
@@ -472,6 +537,10 @@ func build_player() -> void:
 	gun.scale = Vector3.ONE*0.72
 	gun.position = Vector3(0.24,-0.27,-0.48)
 	gun_models = Visuals.guns(self,gun)
+	if field_mode:
+		var tool := Flamer.model()
+		gun.add_child(tool)
+		gun_models.append(tool)
 	set_viewmodel_layer(gun)
 	muzzle = OmniLight3D.new()
 	muzzle.light_color = Color("ffb75a")
@@ -495,16 +564,23 @@ func spawn_pickup(pos: Vector3, kind: String) -> void:
 	var n := Node3D.new()
 	world.add_child(n)
 	n.position = pos
-	box(n,Vector3.ZERO,Vector3(0.55,0.35,0.45),materials.dark)
-	box(n,Vector3(0,0.2,0),Vector3(0.4,0.05,0.3),materials.cyan if kind == "ammo" else materials.red)
-	if kind == "health":
-		box(n,Vector3(0,0,0.24),Vector3(0.3,0.08,0.03),materials.white)
-		box(n,Vector3(0,0,0.24),Vector3(0.08,0.26,0.03),materials.white)
+	var visual := Flamer.model() if kind=="flamethrower" else PickupVisual.build(kind)
+	n.add_child(visual)
+	visual.position.y = -0.4
+	if kind=="flamethrower":
+		visual.position.y += .12
+		visual.rotation.z = PI*.48
+	visual.rotation.y = pos.x*1.7+pos.z*0.9
+	visual.add_child(PickupVisual.glow(kind))
 	pickups.append({"node":n,"kind":kind,"base":pos.y})
 
 func begin_run() -> void:
+	if field_mode:
+		weapon = Field.STARTING_WEAPON
+		displayed_weapon = weapon
+		animate_weapon(0.0,Vector2.ZERO)
 	state = "run"
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	sync_cursor()
 	capture_guard_until = Time.get_ticks_msec()+120
 	activate_ward(0)
 
@@ -517,8 +593,8 @@ func activate_ward(i: int) -> void:
 	for e in enemies:
 		e.visible = e.ward == i or (e.dead and e.ward == i-1)
 		if e.ward == i:
-			e.active = true
-	banner = "%02d / %s" % [i+1,names[i]]
+			e.active = not field_mode
+	banner = "THE FIELD / RESTORE POWER" if field_mode else "%02d / %s" % [i+1,names[i]]
 	banner_time = 3.0
 	if i > 0:
 		ammo[0] += 8
@@ -547,11 +623,48 @@ func _input(event: InputEvent) -> void:
 	if capture or bot_run: return
 	if (event is InputEventJoypadButton or event is InputEventJoypadMotion) and not gamepads.accepts(event.device): return
 	route_input_device(event)
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F11:
+		toggle_fullscreen()
+		return
+	if state not in ["run","photo","capture"] and is_instance_valid(menu_ui):
+		var viewport := get_viewport()
+		if menu_ui.handle_input(event) and is_instance_valid(viewport): viewport.set_input_as_handled()
+		return
+	if state == "menu":
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			var point: Vector2 = event.position * Vector2(1280,720) / get_viewport().get_visible_rect().size
+			for i in 2:
+				if hud.level_row(i).has_point(point):
+					selected_level = i
+					confirm()
+			return
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.physical_keycode in [KEY_UP,KEY_DOWN,KEY_W,KEY_S]:
+				selected_level = 1-selected_level
+				return
+			if event.physical_keycode == KEY_M:
+				selected_level = 1
+				confirm()
+				return
+		if event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
+			selected_level = 1-selected_level
+			return
+	if state == "pause" and ((event is InputEventKey and event.pressed and event.physical_keycode == KEY_M) or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_DPAD_DOWN)):
+		return_to_menu()
+		return
+	if state == "run" and field_mode and level.can_use_breaker():
+		if (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E) or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_A):
+			level.use_breaker()
+			return
 	if event is InputEventMouseMotion and not controller_active and Time.get_ticks_msec() >= capture_guard_until:
 		if state == "run" and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			player.rotation.y -= event.relative.x*0.0023
 			pitch = clampf(pitch-event.relative.y*0.0023,-1.35,1.35)
 	if event is InputEventKey and event.pressed and not event.echo:
+		if OS.has_feature("web") and event.physical_keycode == KEY_F2:
+			preferences.resolution = 1 if preferences.resolution==0 else 0
+			update_web_resolution()
+			return
 		if state == "settings":
 			match event.physical_keycode:
 				KEY_ESCAPE, KEY_ENTER: close_settings()
@@ -571,9 +684,11 @@ func _input(event: InputEvent) -> void:
 				if state in ["menu","pause"]: open_settings()
 			KEY_1: weapon = 0
 			KEY_2: weapon = 1
+			KEY_3:
+				if ammo.size()>2: weapon = 2
 			KEY_F: toggle_flashlight()
 			KEY_F11:
-				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
+				toggle_fullscreen()
 			KEY_SPACE: jump()
 			KEY_SHIFT: execute_ability()
 			KEY_CTRL: toggle_crouch()
@@ -581,8 +696,8 @@ func _input(event: InputEvent) -> void:
 			KEY_E: cycle_grenade()
 			KEY_G: throw_grenade()
 	if event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT and state == "menu": begin_run()
-		elif event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]: weapon = 1-weapon
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			weapon = posmod(weapon+(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1),ammo.size())
 	if event is InputEventJoypadButton and event.pressed:
 		if state == "settings":
 			match event.button_index:
@@ -597,7 +712,7 @@ func _input(event: InputEvent) -> void:
 			return
 		match event.button_index:
 			JOY_BUTTON_BACK:
-				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
+				toggle_fullscreen()
 			JOY_BUTTON_Y:
 				if state in ["dead","win"]: restart_run()
 			JOY_BUTTON_A:
@@ -618,9 +733,15 @@ func _input(event: InputEvent) -> void:
 			JOY_BUTTON_DPAD_LEFT: cycle_ability()
 			JOY_BUTTON_DPAD_RIGHT: cycle_grenade()
 			JOY_BUTTON_DPAD_UP: weapon = 0
-			JOY_BUTTON_DPAD_DOWN: weapon = 1
+			JOY_BUTTON_DPAD_DOWN: weapon = 2 if weapon==1 and ammo.size()>2 else 1
 
 var settings_from := "menu"
+
+func toggle_fullscreen() -> void:
+	preferences.fullscreen = not preferences.fullscreen
+	preferences.apply_display()
+	update_web_resolution()
+	preferences.save()
 
 func open_settings() -> void:
 	settings_from = state
@@ -628,6 +749,7 @@ func open_settings() -> void:
 	sync_cursor()
 
 func close_settings() -> void:
+	preferences.save()
 	save_controller_settings()
 	state = settings_from
 	sync_cursor()
@@ -644,13 +766,12 @@ func load_controller_settings() -> void:
 		active_pad = pads[0]
 		set_input_scheme(true,active_pad)
 	capture_guard_until = Time.get_ticks_msec()+600
-	var cfg := ConfigFile.new()
-	if cfg.load("user://controller.cfg") == OK:
-		look_speed = clampf(float(cfg.get_value("pad","look_speed",2.4)),0.6,4.0)
-		dead_zone = clampf(float(cfg.get_value("pad","deadzone",0.18)),0.06,0.35)
-		aim_assist = bool(cfg.get_value("pad","aim_assist",true))
-		invert_y = bool(cfg.get_value("pad","invert_y",false))
-		rumble = bool(cfg.get_value("pad","rumble",true))
+	var prefs := GamepadFilter.preferences()
+	look_speed = prefs.look_speed
+	dead_zone = prefs.dead_zone
+	aim_assist = prefs.aim_assist
+	invert_y = prefs.invert_y
+	rumble = prefs.rumble
 
 func save_controller_settings() -> void:
 	var cfg := ConfigFile.new()
@@ -677,6 +798,9 @@ func pad_connection(device: int, connected: bool) -> void:
 		banner_time = 4
 
 func sync_cursor() -> void:
+	if field_mode and is_instance_valid(level):
+		level.sound.set_suspended(state in ["pause","settings","controls","dead"])
+		level.hares.set_suspended(state != "run")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if state == "run" else (Input.MOUSE_MODE_HIDDEN if controller_active else Input.MOUSE_MODE_VISIBLE)
 
 func set_input_scheme(controller: bool, device: int = -1) -> void:
@@ -740,7 +864,7 @@ func update_controller(dt: float) -> void:
 	if controller_active and aim_assist:
 		for e in enemies:
 			if not e.active or e.dead: continue
-			var offset: Vector3 = e.global_position+Vector3(0,1.25,0)-camera.global_position
+			var offset: Vector3 = e.global_position+Vector3.UP*enemy_aim_height(e)-camera.global_position
 			if offset.length() > 30: continue
 			var angle := (-camera.global_basis.z).angle_to(offset)
 			if angle < best_angle:
@@ -755,19 +879,78 @@ func update_controller(dt: float) -> void:
 	player.rotation.y -= smooth_look.x*dt*speed*friction
 	pitch = clampf(pitch+smooth_look.y*dt*speed*0.8*friction*(1 if invert_y else -1),-1.35,1.35)
 	if assist_target and raw.length() > 0.06 and focus_held():
-		var delta: Vector3 = assist_target.global_position+Vector3(0,1.25,0)-camera.global_position
+		var delta: Vector3 = assist_target.global_position+Vector3.UP*enemy_aim_height(assist_target)-camera.global_position
 		var yaw := atan2(-delta.x,-delta.z)
 		player.rotation.y = lerp_angle(player.rotation.y,yaw,minf(dt*1.1,0.04))
 
+func enemy_aim_height(enemy: CharacterBody3D) -> float:
+	if field_mode and enemy.kind==1: return .60
+	return 1.55 if enemy.kind==3 else 1.25
+
+func ui_action(action: String, value = 0) -> void:
+	match action:
+		"choose_map": selected_level = clampi(int(value),0,1)
+		"play","solo":
+			if selected_level == 1:
+				if controller_active: get_tree().set_meta("field_pad",active_pad)
+				get_tree().change_scene_to_file("res://night_field.tscn")
+			else: begin_run()
+		"quit": get_tree().quit()
+		"host": ui_start_friends(true)
+		"join": state = "join"
+		"resume":
+			if "joined" in self and not get("joined"): return
+			pause_run()
+		"settings","preferences":
+			menu_ui.settings_page = "Video" if action=="preferences" else "Controls"
+			open_settings()
+		"layout":
+			controls_from = "settings"
+			state = "controls"
+		"controls":
+			controls_from = state
+			state = "controls"
+		"restart": restart_run()
+		"level_select":
+			get_tree().set_meta("ui_open_map_select",true)
+			get_tree().set_meta("ui_selected_level",1 if field_mode else selected_level)
+			return_to_menu()
+		"back":
+			match state:
+				"settings": close_settings()
+				"controls": state = controls_from
+				"join": state = "menu"
+				"map_select": state = "menu"
+				"pause":
+					if "joined" in self and not get("joined"): ui_action("level_select")
+					else: pause_run()
+				"dead","win": ui_action("level_select")
+	sync_cursor()
+
+func ui_start_friends(host: bool, address := "", invite := "") -> void:
+	if OS.has_feature("web"): return
+	get_tree().set_meta("friends_options",{"host":host,"url":address.strip_edges(),"code":"" if host else invite.strip_edges()})
+	if controller_active: get_tree().set_meta("field_pad",active_pad)
+	get_tree().change_scene_to_file("res://friends_field.tscn")
+
 func confirm() -> void:
 	if state == "menu":
-		begin_run()
+		if selected_level == 1:
+			if controller_active: get_tree().set_meta("field_pad",active_pad)
+			get_tree().change_scene_to_file("res://night_field.tscn")
+		else: begin_run()
 	elif state in ["win","dead"]:
-		get_tree().reload_current_scene()
+		return_to_menu()
 	elif state == "pause":
 		pause_run()
 
+func return_to_menu() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().change_scene_to_file("res://main.tscn")
+
 func restart_run() -> void:
+	if state=="dead" and field_mode and not level.checkpoint.is_empty():
+		get_tree().set_meta("chapel_retry",level.checkpoint)
 	get_tree().set_meta("restart_run",true)
 	get_tree().reload_current_scene()
 
@@ -777,7 +960,7 @@ func pause_run() -> void:
 		sync_cursor()
 	elif state == "pause":
 		state = "run"
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		sync_cursor()
 		capture_guard_until = Time.get_ticks_msec()+120
 
 func stick(axis: int) -> float:
@@ -841,6 +1024,7 @@ func _physics_process(dt: float) -> void:
 	hit_confirm = maxf(0,hit_confirm-dt)
 	scare_flash = maxf(0,scare_flash-dt*1.7)
 	banner_time = maxf(0,banner_time-dt)
+	pickup_flash = maxf(0,pickup_flash-dt)
 	recoil = move_toward(recoil,0,dt*2.5)
 	if not capture and not bot_run: update_controller(dt)
 	var input := move_input()
@@ -868,27 +1052,49 @@ func _physics_process(dt: float) -> void:
 	muzzle.light_energy = maxf(0,muzzle.light_energy-dt*90)
 	if (pad_axis(JOY_AXIS_TRIGGER_RIGHT) > 0.35 if controller_active else Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		shoot()
-	if input.length() > 0.3 and player.is_on_floor():
-		foot_timer -= dt
-		if foot_timer <= 0:
-			play_sound("step",-27,1+rng.randf_range(-0.1,0.1))
-			foot_timer = 0.31
-	update_progress()
-	update_pickups(dt)
+	advance_level(dt)
 	for entry in room_lights:
 		if entry.room == current_ward:
 			var flicker := 0.78 if sin(age*19+entry.phase)*sin(age*7.2) > 0.72 else 1.0
 			entry.light.light_energy = entry.base*flicker*(0.02 if blackout_time > 0 else 1.0)
 
+func advance_level(dt: float) -> void:
+	if field_mode and health>0 and state=="run" and lamp.visible:
+		battery_charge = maxf(0.,battery_charge-dt)
+		if battery_charge<=0: set_flashlight(false)
+	if field_mode: level.tick(dt)
+	else: update_progress()
+	update_pickups(dt)
+
+func combat_target(_source: Vector3) -> CharacterBody3D:
+	return player
+
+func hurt_target(_target: CharacterBody3D,amount: float) -> void:
+	hurt(amount)
+
+func loaded_slot(selected: int, stock: Array) -> int:
+	for offset in stock.size():
+		var slot := (selected+offset)%stock.size()
+		if stock[slot]>0: return slot
+	return selected
+
 func shoot() -> void:
 	if shot_cd > 0 or state != "run":
 		return
 	if ammo[weapon] <= 0:
+		var fallback := loaded_slot(weapon,ammo)
+		if fallback!=weapon:
+			weapon = fallback
+			return
 		shot_cd = 0.3
-		banner = "EMPTY / SWITCH WEAPON OR COLLECT AMMO"
+		banner = "EMPTY / COLLECT AMMO"
 		banner_time = 1
 		return
 	ammo[weapon] -= 1
+	if weapon==2:
+		flame_pulse(true)
+		weapon = loaded_slot(weapon,ammo)
+		return
 	shot_cd = 0.58 if weapon == 0 else 0.105
 	recoil = 0.8 if weapon == 0 else 0.25
 	muzzle.light_energy = 6
@@ -897,18 +1103,62 @@ func shoot() -> void:
 	play_sound("shot" if weapon == 0 else "auto",-13 if weapon == 0 else -19)
 	# Fixed pellet pattern keeps speedrun shots reproducible.
 	var pattern := [Vector2.ZERO,Vector2(-0.025,0),Vector2(0.025,0),Vector2(0,0.022),Vector2(0,-0.022),Vector2(-0.018,0.016),Vector2(0.018,-0.016)] if weapon == 0 else [Vector2.ZERO]
+	var hit_head := false
 	for spread in pattern:
 		var dir: Vector3 = (camera.global_basis*Vector3(spread.x,spread.y,-1)).normalized()
 		var origin := camera.global_position
-		var q := PhysicsRayQueryParameters3D.create(origin,origin+dir*65,3,[player.get_rid()])
-		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		var q := PhysicsRayQueryParameters3D.create(origin,origin+dir*65,11,[player.get_rid()])
+		var hit := bullet_hit(q)
 		if hit:
 			if hit.collider.has_method("damage"):
+				hit_head = hit_head or hit.get("headshot",false)
 				hit.collider.damage(19 if weapon == 0 else 25)
 			var spark := sphere(world,hit.position,Vector3.ONE*0.07,materials.red if hit.collider.has_method("damage") else materials.amber)
 			var tween := create_tween()
 			tween.tween_property(spark,"scale",Vector3.ZERO,0.13)
 			tween.tween_callback(spark.queue_free)
+	if hit_head: headshots += 1
+	weapon = loaded_slot(weapon,ammo)
+
+func bullet_hit(query: PhysicsRayQueryParameters3D) -> Dictionary:
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var origin := query.from
+	var direction := origin.direction_to(query.to)
+	var limit := origin.distance_to(hit.position if hit else query.to)
+	var body: Object = hit.get("collider")
+	var best := INF
+	for enemy in enemies:
+		if enemy.dead: continue
+		var delta: Vector3 = enemy.global_position-origin
+		var along := delta.dot(direction)
+		if along < -3. or along > limit+3. or (delta-direction*along).length_squared()>9.: continue
+		var view: Node3D = enemy.parts.get_meta("infected_visual")
+		var rig: Skeleton3D = view.skeleton
+		var bone := rig.find_bone("mixamorig_Head")
+		if bone<0: continue
+		var pose := rig.global_transform*rig.get_bone_global_pose(bone)
+		var center := pose.origin+pose.basis.y.normalized()*(.12 if enemy.kind==3 else .09)
+		var radius := .19 if enemy.kind==3 else .145
+		var to_head := center-origin
+		var depth := to_head.dot(direction)
+		var perpendicular := (to_head-direction*depth).length_squared()
+		if perpendicular>radius*radius: continue
+		var entry := depth-sqrt(maxf(0.,radius*radius-perpendicular))
+		if entry<0 or entry>=best or entry>origin.distance_to(query.to): continue
+		if entry>limit:
+			if body!=enemy: continue
+			# The movement capsule can enclose the face. Cover still stops the shot.
+			var cover := PhysicsRayQueryParameters3D.create(origin,origin+direction*entry,1)
+			if not get_world_3d().direct_space_state.intersect_ray(cover).is_empty(): continue
+		best = entry
+		hit = {"collider":enemy,"position":origin+direction*entry,"headshot":true}
+	return hit
+
+func flame_pulse(deal_damage: bool) -> void:
+	shot_cd = Flamer.INTERVAL
+	recoil = .08
+	muzzle.light_energy = 4.0
+	Flamer.fire(self,camera.global_position,-camera.global_basis.z,gun.to_global(Vector3(0,.065,-.94)),deal_damage)
 
 func hurt(amount: float) -> void:
 	if state != "run":
@@ -950,16 +1200,27 @@ func update_progress() -> void:
 func update_pickups(dt: float) -> void:
 	for j in range(pickups.size()-1,-1,-1):
 		var p: Dictionary = pickups[j]
-		p.node.rotation.y += dt
-		p.node.position.y = p.base+sin(age*3)*0.08
 		if player.position.distance_to(p.node.position) < 1.4:
 			if p.kind == "health" and health >= 100:
 				continue
 			if p.kind == "health":
+				var received := minf(24,100-health)
 				health = 10000.0 if bot_run else minf(100,health+24)
+				pickup_message = "+%d HEALTH" % roundi(received)
+			elif p.kind=="battery":
+				if battery_charge>=BATTERY_SECONDS: continue
+				battery_charge = minf(BATTERY_SECONDS,battery_charge+BATTERY_REFILL)
+				pickup_message = "FLASHLIGHT BATTERY"
+			elif p.kind=="flamethrower":
+				if ammo.size()==2: ammo.append(0)
+				ammo[2] += Flamer.FUEL
+				weapon = 2
+				pickup_message = "FLAMETHROWER   /   +%d FUEL" % Flamer.FUEL
 			else:
 				ammo[0] += 6
 				ammo[1] += 25
+				pickup_message = "+6 SHELLS   /   +25 ROUNDS"
+			pickup_flash = 2.0
 			play_sound("pickup",-23)
 			p.node.queue_free()
 			pickups.remove_at(j)
@@ -968,6 +1229,7 @@ func play_sound(key: String, volume: float, rate: float = 1.0) -> void:
 	if bot_run:
 		return
 	var p := AudioStreamPlayer.new()
+	p.bus = "Effects"
 	p.stream = sounds[key]
 	p.volume_db = volume
 	p.pitch_scale = rate
@@ -1162,7 +1424,10 @@ func add_stain(pos: Vector3, stain_size: float) -> void:
 
 
 func toggle_flashlight() -> void:
-	lamp.visible = not lamp.visible
+	set_flashlight(not lamp.visible)
+
+func set_flashlight(enabled: bool) -> void:
+	lamp.visible = enabled and (not field_mode or battery_charge>0)
 	lamp_spill.visible = lamp.visible
 
 func set_viewmodel_layer(node: Node) -> void:
@@ -1171,25 +1436,14 @@ func set_viewmodel_layer(node: Node) -> void:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for child in node.get_children(): set_viewmodel_layer(child)
 
-func flashlight_pattern() -> ImageTexture:
-	var image := Image.create(256,256,false,Image.FORMAT_RGB8)
-	for y in 256:
-		for x in 256:
-			var d := Vector2(x-127.5,y-127.5).length()/127.5
-			var halo := exp(-d*d*4.2)*0.24
-			var core := exp(-pow(d/0.42,4))*0.76
-			var rim := clampf((1.0-d)*6,0,1)
-			var value := (core+halo)*rim
-			image.set_pixel(x,y,Color(value,value,value))
-	return ImageTexture.create_from_image(image)
-
 func animate_weapon(dt: float, input: Vector2) -> void:
 	if displayed_weapon != weapon:
 		displayed_weapon = weapon
 		weapon_change = 1.0
 	weapon_change = maxf(0,weapon_change-dt*5.5)
-	for i in 2:
+	for i in gun_models.size():
 		gun_models[i].visible = i == weapon
+		if i==2: continue
 		var pump: Node3D = gun_models[i].get_meta("pump") if gun_models[i].has_meta("pump") else null
 		if pump:
 			var cycle := clampf((0.58-shot_cd-0.06)/0.36,0,1)
@@ -1282,19 +1536,7 @@ func execute_ability() -> void:
 
 func throw_grenade() -> RigidBody3D:
 	if state != "run" or grenade_cd > 0: return null
-	var grenade := RigidBody3D.new()
-	grenade.set_script(Grenade)
-	grenade.game = self
-	grenade.kind = grenade_index
-	var origin := camera.global_position
-	var start := origin-camera.global_basis.z*0.6+camera.global_basis.x*0.14-Vector3.UP*0.08
-	var query := PhysicsRayQueryParameters3D.create(origin,start,1)
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if hit: start = hit.position+hit.normal*0.16
-	world.add_child(grenade)
-	grenade.global_position = start
-	grenade.linear_velocity = -camera.global_basis.z*12.0+Vector3.UP*2.7
-	grenade.angular_velocity = Vector3(8,5,3)
+	var grenade := launch_grenade(camera.global_position,camera.global_basis,grenade_index)
 	grenade_recharge = [6.0,7.0,8.0][grenade_index]
 	grenade_cd = grenade_recharge
 	throw_time = 0.28
@@ -1302,12 +1544,27 @@ func throw_grenade() -> RigidBody3D:
 	play_sound("door",-27,1.9)
 	return grenade
 
+func launch_grenade(origin: Vector3,aim: Basis,kind: int) -> RigidBody3D:
+	var grenade := RigidBody3D.new()
+	grenade.set_script(Grenade)
+	grenade.game = self
+	grenade.kind = kind
+	var start := origin-aim.z*0.6+aim.x*0.14-Vector3.UP*0.08
+	var query := PhysicsRayQueryParameters3D.create(origin,start,1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit: start = hit.position+hit.normal*0.16
+	world.add_child(grenade)
+	grenade.global_position = start
+	grenade.linear_velocity = -aim.z*12.0+Vector3.UP*2.7
+	grenade.angular_velocity = Vector3(8,5,3)
+	return grenade
+
 func detonate_grenade(pos: Vector3, kind: int) -> void:
 	play_spatial("blast",pos,-10)
 	match kind:
 		0:
 			blast_area(pos,5.2,150,0)
-			radial_effect(pos,5.2,materials.amber)
+			frag_effect(pos)
 		1:
 			blast_area(pos,5.5,55,3.5)
 			radial_effect(pos,5.5,materials.cyan)
@@ -1331,6 +1588,9 @@ func blast_area(pos: Vector3, radius: float, damage_value: float, stun: float) -
 		if not get_world_3d().direct_space_state.intersect_ray(query).is_empty(): continue
 		e.damage(damage_value)
 		if not e.dead: e.stun_time = maxf(e.stun_time,stun)
+
+func frag_effect(pos: Vector3) -> void:
+	FragVisual.spawn(self,pos)
 
 func radial_effect(pos: Vector3, radius: float, material: Material) -> void:
 	var root := Node3D.new()
@@ -1381,6 +1641,7 @@ func grenade_charge() -> float:
 func play_spatial(key: String, pos: Vector3, volume: float) -> void:
 	if bot_run: return
 	var sound := AudioStreamPlayer3D.new()
+	sound.bus = "Effects"
 	sound.stream = sounds[key]
 	sound.volume_db = volume
 	sound.max_distance = 20
