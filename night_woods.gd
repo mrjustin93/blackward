@@ -14,7 +14,7 @@ var leafy: SurfaceTool
 static func side_edge(z: float) -> float:
 	return 31.0+4.5*sin(z*.046) if z>34 else 30.0
 
-func build(field: Node3D) -> void:
+func build(field: Node3D,mobile := false) -> void:
 	rng.seed = 115728
 	art = Builder.new(self)
 	bark = art.textured("res://assets/night_field/bark","ece3ce",Vector3(0.75,0.53,0.75))
@@ -28,6 +28,13 @@ func build(field: Node3D) -> void:
 	needles.backlight = Color("303c27")
 	fir_needles = needles.duplicate()
 	fir_needles.albedo_texture = preload("res://assets/night_field/fir-tip.png")
+	if mobile:
+		# Fade distant silhouettes within the fog instead of removing an entire
+		# tree cluster at once. These materials belong to this woodland instance.
+		for material: BaseMaterial3D in [bark,needles,fir_needles]:
+			material.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+			material.distance_fade_max_distance = 68.0
+			material.distance_fade_min_distance = 80.0
 	var trees: Array[ArrayMesh] = []
 	var variant_states: Array[int] = []
 	for i in 5:
@@ -86,11 +93,13 @@ func build(field: Node3D) -> void:
 			far_mesh = cedar(variant,true)
 		for cell in clusters:
 			var positions: Array = clusters[cell]
-			add_stand(mesh,positions,0.0,42.0 if mesh!=bare else 120.0)
-			if mesh!=bare: add_stand(far_mesh,positions,42.0,120.0)
+			var split := 24.0 if mobile else 42.0
+			var horizon := 80.0 if mobile else 120.0
+			add_stand(mesh,positions,0.0,split if mesh!=bare else horizon,mobile)
+			if mesh!=bare: add_stand(far_mesh,positions,split,horizon,mobile)
 	art.finish()
 
-func add_stand(mesh: ArrayMesh, placements: Array, near: float, far: float) -> void:
+func add_stand(mesh: ArrayMesh, placements: Array, near: float, far: float,mobile := false) -> void:
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
 	batch.mesh = mesh
@@ -99,7 +108,9 @@ func add_stand(mesh: ArrayMesh, placements: Array, near: float, far: float) -> v
 	var stand := MultiMeshInstance3D.new()
 	stand.multimesh = batch
 	stand.visibility_range_begin = near
-	stand.visibility_range_end = far
+	# Clusters cover 25m cells; padded culling avoids cutting off the near
+	# edge of a cluster before the materials have faded out at 80m.
+	stand.visibility_range_end = far+(24.0 if mobile and far>=80.0 else 0.0)
 	stand.visibility_range_begin_margin = 2.0
 	stand.visibility_range_end_margin = 2.0
 	add_child(stand)

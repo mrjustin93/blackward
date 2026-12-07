@@ -4,7 +4,20 @@ func _initialize() -> void:
 	call_deferred("run")
 
 func run() -> void:
-	change_scene_to_file("res://friends_field.tscn")
+	change_scene_to_file("res://main.tscn")
+	await scene_changed
+	var menu = current_scene.menu_ui
+	menu.activate("multiplayer")
+	var host := "--host-friends" in OS.get_cmdline_user_args()
+	for button in menu.items:
+		if button.get_meta("action","")==("host" if host else "join"):
+			button.pressed.emit()
+			break
+	if not host:
+		assert(current_scene.state=="join" and menu.items.size()==3)
+		var port := OS.get_environment("BLACKWARD_TEAM_PORT")
+		menu.url.text = "ws://127.0.0.1:"+("8777" if port.is_empty() else port)
+		menu.url.text_submitted.emit(menu.url.text)
 	await scene_changed
 	var g = current_scene
 	var until := Time.get_ticks_msec()+45000

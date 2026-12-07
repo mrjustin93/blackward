@@ -7,7 +7,6 @@ const PUBLIC_TEAM_URL := "wss://blackward.saganweb.com/team"
 var wire: MultiplayerPeer
 var hosting := false
 var joined := false
-var invitation := ""
 var teammates := {}
 var avatars := {}
 var snapshot_time := 0.0
@@ -38,11 +37,9 @@ func _ready() -> void:
 func open_network() -> void:
 	var socket := WebSocketMultiplayerPeer.new()
 	hosting = "--host-friends" in OS.get_cmdline_user_args()
-	invitation = OS.get_environment("BLACKWARD_TEAM_CODE").strip_edges()
 	var options: Dictionary = get_tree().get_meta("friends_options",{})
 	if not options.is_empty():
 		hosting = options.host
-		invitation = options.code
 		get_tree().remove_meta("friends_options")
 	var result: Error
 	var configured_port := OS.get_environment("BLACKWARD_TEAM_PORT")
@@ -51,7 +48,6 @@ func open_network() -> void:
 		disconnected("Invalid team port")
 		return
 	if hosting:
-		if invitation.is_empty(): invitation = Crypto.new().generate_random_bytes(6).hex_encode()
 		result = socket.create_server(port,"127.0.0.1")
 	else:
 		var endpoint: String = options.get("url",OS.get_environment("BLACKWARD_TEAM_URL").strip_edges())
@@ -65,6 +61,8 @@ func open_network() -> void:
 
 func install_peer(peer: MultiplayerPeer) -> void:
 	wire = peer
+	# Guests communicate through the host, including when another guest leaves.
+	if hosting: multiplayer.server_relay = false
 	multiplayer.multiplayer_peer = peer
 	multiplayer.peer_disconnected.connect(peer_left)
 	if hosting:
@@ -80,19 +78,23 @@ func install_peer(peer: MultiplayerPeer) -> void:
 
 func request_entry() -> void:
 	print("Connected to The Field host")
-	admit.rpc_id(1,VERSION,invitation)
+	# Keep the existing RPC shape so older builds receive a normal admission reply.
+	admit.rpc_id(1,VERSION,"")
 
 func wait_for_guest(id: int) -> void:
 	await get_tree().create_timer(10).timeout
 	if is_inside_tree() and not teammates.has(id) and id in multiplayer.get_peers(): wire.disconnect_peer(id)
 
 @rpc("any_peer","call_remote","reliable")
-func admit(version: int,code: String) -> void:
+func admit(version: int,_legacy_code: String) -> void:
 	if not hosting: return
 	var id := multiplayer.get_remote_sender_id()
 	if teammates.has(id): return
-	if version!=VERSION or code!=invitation or teammates.size()>=TEAM_SIZE-1:
-		decline.rpc_id(id,"Game version, invite code, or team capacity prevented joining")
+	if version!=VERSION:
+		decline.rpc_id(id,"Game versions differ. Use the same build as the host.")
+		return
+	if teammates.size()>=TEAM_SIZE-1:
+		decline.rpc_id(id,"This team is full.")
 		return
 	add_member(id)
 	accepted.rpc_id(id,generation)
@@ -132,7 +134,7 @@ func peer_left(id: int) -> void:
 	if hosting: show_team()
 
 func show_team() -> void:
-	network_label.text = "Team %d / %d   ·   Invite %s   ·   F8 to copy" % [1+teammates.size(),TEAM_SIZE,invitation]
+	network_label.text = "Team %d / %d   ·   F8 to copy host address" % [1+teammates.size(),TEAM_SIZE]
 
 func make_avatar(id: int,solid: bool) -> CharacterBody3D:
 	var body := CharacterBody3D.new()
@@ -437,8 +439,9 @@ func blast_seen(pos: Vector3,kind: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	if hosting and joined and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_F8:
-		DisplayServer.clipboard_set("%s\nInvite code: %s" % [PUBLIC_TEAM_URL,invitation])
-		network_label.text = "Team invite copied   ·   %s" % invitation
+		var endpoint := OS.get_environment("BLACKWARD_TEAM_URL").strip_edges()
+		DisplayServer.clipboard_set(PUBLIC_TEAM_URL if endpoint.is_empty() else endpoint)
+		network_label.text = "Host address copied"
 		get_viewport().set_input_as_handled()
 		return
 	if not joined:

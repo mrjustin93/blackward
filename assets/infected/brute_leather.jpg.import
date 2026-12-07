@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://b5f4qpuc2ta5l"
 path.s3tc="res://.godot/imported/brute_leather.jpg-442c62e2ee9748b9c1a797843cf3b4a1.s3tc.ctex"
+path.etc2="res://.godot/imported/brute_leather.jpg-442c62e2ee9748b9c1a797843cf3b4a1.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/infected/brute_leather.jpg"
-dest_files=["res://.godot/imported/brute_leather.jpg-442c62e2ee9748b9c1a797843cf3b4a1.s3tc.ctex"]
+dest_files=["res://.godot/imported/brute_leather.jpg-442c62e2ee9748b9c1a797843cf3b4a1.s3tc.ctex", "res://.godot/imported/brute_leather.jpg-442c62e2ee9748b9c1a797843cf3b4a1.etc2.ctex"]
 
 [params]
 

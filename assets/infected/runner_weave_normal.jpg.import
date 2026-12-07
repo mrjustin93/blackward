@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://duh0gc4fu2pq6"
 path.s3tc="res://.godot/imported/runner_weave_normal.jpg-5981bca66f7a783ea88273a36b3b403b.s3tc.ctex"
+path.etc2="res://.godot/imported/runner_weave_normal.jpg-5981bca66f7a783ea88273a36b3b403b.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/infected/runner_weave_normal.jpg"
-dest_files=["res://.godot/imported/runner_weave_normal.jpg-5981bca66f7a783ea88273a36b3b403b.s3tc.ctex"]
+dest_files=["res://.godot/imported/runner_weave_normal.jpg-5981bca66f7a783ea88273a36b3b403b.s3tc.ctex", "res://.godot/imported/runner_weave_normal.jpg-5981bca66f7a783ea88273a36b3b403b.etc2.ctex"]
 
 [params]
 

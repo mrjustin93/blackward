@@ -47,6 +47,11 @@ func centered(p: Vector2,value: String,point_size: int=16,color: Color=INK) -> v
 func _draw() -> void:
 	visible_strings.clear()
 	if game==null or not game.state in ["run","photo","capture"]: return
+	if bool(game.get("touch_mode")):
+		canvas_size = size
+		draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+		draw_mobile_hud()
+		return
 	var factor := minf(size.x/1280.,size.y/720.)
 	if factor<=0: return
 	canvas_size = size/factor
@@ -148,6 +153,9 @@ func draw_context(hints: Dictionary) -> void:
 		centered(Vector2(canvas_size.x*.5,canvas_size.y-171),str(game.banner),18,Color(INK,alpha))
 
 func draw_team() -> void:
+	if game.has_method("room_roster"):
+		draw_room_team()
+		return
 	if not game.has_method("show_team"): return
 	var people: Dictionary = {}
 	if game.hosting:
@@ -177,6 +185,26 @@ func draw_team() -> void:
 	elif status.contains("Host paused"):
 		centered(canvas_size*.5+Vector2(0,60),"HOST PAUSED",20,INK)
 	if status.contains("invite copied"): text_at(Vector2(44,y+27),"Team invite copied",12,TEAL)
+
+func draw_room_team() -> void:
+	var roster: Array = game.room_roster()
+	var others: Array = roster.filter(func(member: Dictionary): return not member.local)
+	others.sort_custom(func(a: Dictionary,b: Dictionary): return int(a.id)<int(b.id))
+	var y := canvas_size.y-168-others.size()*23
+	text_at(Vector2(44,y),"ROOM  %d / 3" % roster.size(),11,TEAL)
+	for i in others.size():
+		y += 23
+		var hp := float(others[i].hp)
+		text_at(Vector2(44,y),"TEAMMATE %d" % (i+1),11,INK)
+		text_at(Vector2(145,y),"DOWN" if hp<=0 else "%d" % ceili(hp),11,RED if hp<=0 else MUTED)
+		bar(Rect2(190,y-7,70,3),clampf(hp/100.,0,1),RED if hp<=0 else TEAL)
+	if game.health<=0:
+		centered(canvas_size*.5+Vector2(0,60),"DOWNED",22,RED)
+		var detail := "A teammate can revive you"
+		var status: String = game.network_label.text
+		var revival_at := status.find("Being revived")
+		if revival_at>=0: detail = status.substr(revival_at)
+		centered(canvas_size*.5+Vector2(0,86),detail,16,INK)
 
 func draw_damage() -> void:
 	if game.hurt_flash>0:
@@ -228,3 +256,47 @@ func draw_map(rect: Rect2,field: bool,preview: bool) -> void:
 func level_row(index: int) -> Rect2:
 	# Temporary compatibility for callers during menu migration.
 	return Rect2(84,342+index*55,585,46)
+
+func draw_mobile_hud() -> void:
+	draw_damage()
+	# Keep both thumb areas free; only essential status occupies the top edge.
+	var critical: bool = game.health<30
+	var hp_tint := RED if critical else INK
+	draw_rect(Rect2(14,9,139,49),Color(.012,.024,.026,.57))
+	text_at(Vector2(24,34),str(maxi(0,ceili(game.health))),26,hp_tint)
+	text_at(Vector2(78,33),"HP",13,MUTED)
+	bar(Rect2(24,43,116,4),game.health/100.,RED if critical else HEALTH)
+	var weapon_at := Vector2(size.x-202,29)
+	draw_rect(Rect2(size.x-212,9,125,49),Color(.012,.024,.026,.57))
+	text_at(weapon_at,["SHOTGUN","RIFLE","FLAMER"][game.weapon],12,MUTED)
+	text_at(weapon_at+Vector2(0,22),str(game.ammo[game.weapon])+" "+["SHELLS","ROUNDS","FUEL"][game.weapon],18,RED if game.ammo[game.weapon]==0 else INK)
+	if game.field_mode:
+		var charge: float = game.battery_charge/game.BATTERY_SECONDS
+		var tint := AMBER if charge<.25 else (TEAL if game.lamp.visible else MUTED)
+		text_at(Vector2(166,30),"LIGHT",11,tint)
+		bar(Rect2(166,39,49,5),charge,tint)
+	var objective := ""
+	if game.field_mode:
+		objective = "Restore power at the Japanese Church"
+		if game.level.powered: objective = "Return to the field relay"
+		var guard: CharacterBody3D = game.level.samurai
+		if game.level.guard_seen and is_instance_valid(guard) and not guard.dead:
+			objective = "Defeat the samurai at the relay"
+		elif game.level.powered and game.level.relay.ready_signal:
+			objective = "Reach the relay to extract"
+		if is_instance_valid(guard) and guard.active and not guard.dead and guard.position.distance_to(game.player.position)<16:
+			centered(Vector2(size.x*.5,91),"SAMURAI",12,INK)
+			bar(Rect2(size.x*.5-90,98,180,4),clampf(guard.hp/900.,0,1),RED)
+	else:
+		var remaining: int = game.remaining()
+		objective = "%02d  %s   ·   %d hostiles" % [game.current_ward+1,game.names[game.current_ward],remaining] if remaining>0 else game.exit_hint()
+	text_at(Vector2(24,76),objective,14,INK)
+	var map_rect := Rect2(size.x-110,69,80,64)
+	draw_map(map_rect,game.field_mode,false)
+	if game.pickup_flash>0:
+		centered(Vector2(size.x*.5,124),str(game.pickup_message),14,Color(INK,minf(1,game.pickup_flash)))
+	if game.crouched: text_at(Vector2(24,98),"CROUCHED",12,TEAL)
+	if critical: text_at(Vector2(24,119),"DOWN" if game.health<=0 else "LOW HEALTH",13,RED)
+	draw_reticle()
+	if game.field_mode and game.health>0 and game.level.can_use_breaker():
+		centered(size*.5+Vector2(0,35),"Tap USE to restore power",14,INK)

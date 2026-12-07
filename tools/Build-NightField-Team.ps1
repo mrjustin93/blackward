@@ -31,9 +31,9 @@ cd /d "%~dp0"
 BLACKWARD / NIGHT FIELD TEAM PLAYTEST
 
 Extract the folder and open Play.cmd. Choose Night Field for offline solo play.
-To host, choose Play with friends (Y), then Host on this PC. Share the host
-address and the invite code shown in your game privately with your friends.
-To join, choose Play with friends and enter the address and code from your host.
+To host, choose Multiplayer, then Host the Field.
+To join, choose Multiplayer, Join Field Host, then Join Game. The Saganweb team
+address is prefilled. Use your host's address if they use a different tunnel.
 All players need the same build. Keep the host open throughout the session.
 
 Restore the chapel breaker, head outside, defeat the samurai and reach the relay.

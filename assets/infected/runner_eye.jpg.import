@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://s732o1myxrqs"
 path.s3tc="res://.godot/imported/runner_eye.jpg-a8a1fb9228c50e4bf707ac3f57176d54.s3tc.ctex"
+path.etc2="res://.godot/imported/runner_eye.jpg-a8a1fb9228c50e4bf707ac3f57176d54.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/infected/runner_eye.jpg"
-dest_files=["res://.godot/imported/runner_eye.jpg-a8a1fb9228c50e4bf707ac3f57176d54.s3tc.ctex"]
+dest_files=["res://.godot/imported/runner_eye.jpg-a8a1fb9228c50e4bf707ac3f57176d54.s3tc.ctex", "res://.godot/imported/runner_eye.jpg-a8a1fb9228c50e4bf707ac3f57176d54.etc2.ctex"]
 
 [params]
 

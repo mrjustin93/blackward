@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://oou6iq31ouag"
 path.s3tc="res://.godot/imported/nurse_skin_normal.jpg-4d87fb971aa01e57486c66e686ffa22f.s3tc.ctex"
+path.etc2="res://.godot/imported/nurse_skin_normal.jpg-4d87fb971aa01e57486c66e686ffa22f.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/infected/nurse_skin_normal.jpg"
-dest_files=["res://.godot/imported/nurse_skin_normal.jpg-4d87fb971aa01e57486c66e686ffa22f.s3tc.ctex"]
+dest_files=["res://.godot/imported/nurse_skin_normal.jpg-4d87fb971aa01e57486c66e686ffa22f.s3tc.ctex", "res://.godot/imported/nurse_skin_normal.jpg-4d87fb971aa01e57486c66e686ffa22f.etc2.ctex"]
 
 [params]
 

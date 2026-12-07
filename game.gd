@@ -12,6 +12,16 @@ const Level = preload("res://level.gd")
 const Visuals = preload("res://visuals.gd")
 const Field = preload("res://night_field.gd")
 const Flamer = preload("res://field_flamer.gd")
+const Mobile = preload("res://mobile_platform.gd")
+const TouchControls = preload("res://touch_controls.gd")
+var touch_controls: Control
+var touch_mode := false
+var mobile_device := false
+var touch_sensitivity := 1.0
+var touch_portrait := false
+var web_suspend_callback: JavaScriptObject
+var web_resize_callback: JavaScriptObject
+var mouse_suppressed_after_touch := false
 @export var field_mode := false
 var selected_level := 0
 var names := ["ADMISSIONS","PATIENT WARD","NEURAL THERAPY","REFECTORY","ISOLATION","MAINTENANCE","SURGICAL WING","RECREATION","CONTAINMENT","ASSEMBLY"]
@@ -106,6 +116,11 @@ var debug_tick := 0
 var test_stage := 0
 
 func _ready() -> void:
+	mobile_device = Mobile.touch_device()
+	touch_mode = mobile_device
+	var touch_prefs := ConfigFile.new()
+	if touch_prefs.load("user://touch.cfg") == OK:
+		touch_sensitivity = clampf(float(touch_prefs.get_value("touch","sensitivity",1.0)),.3,2.5)
 	get_viewport().size_changed.connect(update_web_resolution)
 	rng.seed = 481516
 	smoke_test = "--smoke-test" in OS.get_cmdline_user_args()
@@ -137,11 +152,20 @@ func _ready() -> void:
 	layer.add_child(menu_ui)
 	menu_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	menu_ui.setup(self)
+	touch_controls = TouchControls.new()
+	layer.add_child(touch_controls)
+	touch_controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	touch_controls.setup(self)
+	touch_controls.enabled = touch_mode
 	selected_level = 1 if field_mode else int(get_tree().get_meta("ui_selected_level",0))
 	if get_tree().has_meta("ui_selected_level"): get_tree().remove_meta("ui_selected_level")
 	if not field_mode and get_tree().has_meta("ui_open_map_select"):
 		get_tree().remove_meta("ui_open_map_select")
 		state = "menu"
+		sync_cursor()
+	if not field_mode and get_tree().has_meta("ui_open_shared_rooms"):
+		get_tree().remove_meta("ui_open_shared_rooms")
+		state = "multiplayer"
 		sync_cursor()
 	var ambience := AudioStreamPlayer.new()
 	ambience.bus = "Effects"
@@ -167,6 +191,22 @@ func _ready() -> void:
 		ammo = [1000,1000]
 	if capture:
 		capture_sequence()
+	if OS.has_feature("web"):
+		web_suspend_callback = JavaScriptBridge.create_callback(browser_suspend)
+		JavaScriptBridge.get_interface("window").blackwardSuspend = web_suspend_callback
+		web_resize_callback = JavaScriptBridge.create_callback(browser_resize)
+		JavaScriptBridge.get_interface("window").blackwardResize = web_resize_callback
+		JavaScriptBridge.eval("if (window.blackwardGameReady) window.blackwardGameReady()")
+
+func browser_resize(args: Array) -> void:
+	if args.size() < 2: return
+	var target := Vector2i(maxi(1,int(args[0])),maxi(1,int(args[1])))
+	if get_window().size != target: get_window().size = target
+	update_web_resolution()
+
+func browser_suspend(_args: Array = []) -> void:
+	if is_instance_valid(touch_controls): touch_controls.clear()
+	if touch_mode and state == "run": pause_run()
 
 
 
@@ -179,6 +219,29 @@ func update_web_resolution() -> void:
 			viewport.scaling_3d_scale = clampf(minf(target.x/pixels.x,target.y/pixels.y),.25,1.)
 		else:
 			viewport.scaling_3d_scale = 1.
+		if mobile_device:
+			# Render the world a little smaller while keeping menus and controls crisp.
+			viewport.scaling_3d_scale = minf(viewport.scaling_3d_scale,minf(.85,sqrt(360000. / (pixels.x*pixels.y))))
+		var portrait: bool = touch_mode and pixels.y > pixels.x
+		if portrait != touch_portrait:
+			touch_portrait = portrait
+			if is_instance_valid(touch_controls): touch_controls.clear()
+			if portrait and state == "run": pause_run()
+		if is_instance_valid(touch_controls): touch_controls.clear()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if is_instance_valid(touch_controls): touch_controls.clear()
+		if touch_mode and state == "run": pause_run()
+
+func activate_touch() -> void:
+	if touch_mode: return
+	touch_mode = true
+	controller_active = false
+	smooth_look = Vector2.ZERO
+	if is_instance_valid(touch_controls): touch_controls.enabled = true
+	sync_cursor()
+	update_web_resolution()
 
 func capture_sequence() -> void:
 	state = "photo"
@@ -407,18 +470,18 @@ func setup_environment() -> void:
 	e.ambient_light_energy = 0.055
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.tonemap_exposure = 1.0
-	e.glow_enabled = true
+	e.glow_enabled = not mobile_device
 	e.glow_intensity = 0.45
 	e.glow_bloom = 0.05
-	e.ssao_enabled = true
+	e.ssao_enabled = not mobile_device
 	e.ssao_radius = 1.7
 	e.ssao_intensity = 1.7
-	e.ssil_enabled = true
+	e.ssil_enabled = not Mobile.compatibility()
 	e.ssil_intensity = 0.55
 	e.fog_enabled = true
 	e.fog_light_color = Color("1a2529")
 	e.fog_density = 0.009
-	e.volumetric_fog_enabled = true
+	e.volumetric_fog_enabled = not Mobile.compatibility()
 	e.volumetric_fog_density = 0.008
 	e.volumetric_fog_albedo = Color("6e8582")
 	e.volumetric_fog_length = 45
@@ -515,7 +578,7 @@ func build_player() -> void:
 	lamp.shadow_normal_bias = 0.7
 	lamp.light_cull_mask = 1
 	lamp.shadow_caster_mask = 1
-	lamp.light_projector = Visuals.flashlight_pattern()
+	if not Mobile.compatibility(): lamp.light_projector = Visuals.flashlight_pattern()
 	camera.add_child(lamp)
 	lamp.position = Vector3(0.04,-0.025,-0.07)
 	lamp_spill = SpotLight3D.new()
@@ -527,7 +590,7 @@ func build_player() -> void:
 	lamp_spill.spot_angle_attenuation = 2.0
 	lamp_spill.spot_attenuation = 0.7
 	lamp_spill.light_cull_mask = 1
-	lamp_spill.shadow_enabled = true
+	lamp_spill.shadow_enabled = not mobile_device
 	lamp_spill.shadow_caster_mask = 1
 	lamp_spill.light_volumetric_fog_energy = 0
 	camera.add_child(lamp_spill)
@@ -546,7 +609,7 @@ func build_player() -> void:
 	muzzle.light_color = Color("ffb75a")
 	muzzle.omni_range = 9
 	muzzle.light_energy = 0
-	muzzle.shadow_enabled = true
+	muzzle.shadow_enabled = not mobile_device
 	muzzle.light_cull_mask = 1
 	muzzle.shadow_caster_mask = 1
 	gun.add_child(muzzle)
@@ -621,6 +684,22 @@ func exit_hint() -> String:
 
 func _input(event: InputEvent) -> void:
 	if capture or bot_run: return
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		if event is InputEventScreenTouch and event.pressed and not event.canceled:
+			mouse_suppressed_after_touch = true
+			activate_touch()
+		elif not touch_mode:
+			return
+		if touch_portrait:
+			get_viewport().set_input_as_handled()
+			return
+		if is_instance_valid(touch_controls) and touch_controls.handle_input(event):
+			get_viewport().set_input_as_handled()
+		return
+	# Godot also emits a mouse event for the first finger. Let menus receive it,
+	# but never let that emulation fire a gun or rotate a captured pointer.
+	if event is InputEventMouse and event.device == -1: return
+	if event is InputEventMouseButton: mouse_suppressed_after_touch = false
 	if (event is InputEventJoypadButton or event is InputEventJoypadMotion) and not gamepads.accepts(event.device): return
 	route_input_device(event)
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F11:
@@ -751,6 +830,10 @@ func open_settings() -> void:
 func close_settings() -> void:
 	preferences.save()
 	save_controller_settings()
+	if not smoke_test and not "--touch-test" in OS.get_cmdline_user_args():
+		var touch_prefs := ConfigFile.new()
+		touch_prefs.set_value("touch","sensitivity",touch_sensitivity)
+		touch_prefs.save("user://touch.cfg")
 	state = settings_from
 	sync_cursor()
 
@@ -799,16 +882,25 @@ func pad_connection(device: int, connected: bool) -> void:
 
 func sync_cursor() -> void:
 	if field_mode and is_instance_valid(level):
-		level.sound.set_suspended(state in ["pause","settings","controls","dead"])
-		level.hares.set_suspended(state != "run")
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if state == "run" else (Input.MOUSE_MODE_HIDDEN if controller_active else Input.MOUSE_MODE_VISIBLE)
+		level.sound.set_suspended(state in ["pause","settings","controls","dead"] and not is_shared_session())
+		level.hares.set_suspended(state != "run" and not is_shared_session())
+	if is_instance_valid(touch_controls) and state != "run": touch_controls.clear()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if touch_mode else (Input.MOUSE_MODE_CAPTURED if state == "run" else (Input.MOUSE_MODE_HIDDEN if controller_active else Input.MOUSE_MODE_VISIBLE))
 
 func set_input_scheme(controller: bool, device: int = -1) -> void:
+	var was_touch := touch_mode
 	if controller:
 		var candidate := device if device >= 0 else active_pad
 		if not gamepads.accepts(candidate): return
 		active_pad = candidate
-	if controller_active == controller: return
+	if touch_mode:
+		touch_mode = false
+		if is_instance_valid(touch_controls):
+			touch_controls.clear()
+			touch_controls.enabled = false
+	if controller_active == controller:
+		if was_touch: sync_cursor()
+		return
 	controller_active = controller
 	sync_cursor()
 	mouse_intent = Vector2.ZERO
@@ -842,14 +934,48 @@ func route_input_device(event: InputEvent) -> void:
 		if mouse_intent.length() >= 14: set_input_scheme(false)
 
 func controls() -> Dictionary:
-	return Hints.for_device(controller_active)
+	var hints: Dictionary = Hints.for_device(controller_active)
+	if is_shared_session():
+		hints.more = "X flashlight / RS click quick turn / Start personal menu" if controller_active else "F flashlight / ESC personal menu / F11 fullscreen"
+		hints.restart = ""
+		hints.hold_restart = ""
+	return hints
 
 func vibrate(weak: float, strong: float, duration: float) -> void:
 	if rumble and controller_active and gamepads.accepts(active_pad):
 		Input.start_joy_vibration(active_pad,weak,strong,duration)
 
 func focus_held() -> bool:
+	if touch_mode: return false
 	return pad_axis(JOY_AXIS_TRIGGER_LEFT) > 0.25 if controller_active else Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+
+func fire_held() -> bool:
+	if touch_mode: return mobile_auto_fire()
+	if not controller_active and mouse_suppressed_after_touch: return false
+	return pad_axis(JOY_AXIS_TRIGGER_RIGHT) > .35 if controller_active else Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+
+func mobile_auto_fire() -> bool:
+	# Use the same center ray as a real shot: cover and head hitboxes agree with
+	# combat, and looking away immediately stops fire. No target locking or snap.
+	if state != "run" or health <= 0 or touch_portrait or shot_cd > 0:
+		return false
+	if not is_instance_valid(touch_controls) or not touch_controls.enabled:
+		return false
+	if Time.get_ticks_msec() < capture_guard_until: return false
+	var selected := loaded_slot(weapon,ammo)
+	if ammo[selected] <= 0: return false
+	var reach := Flamer.RANGE if selected == 2 else 65.0
+	var origin := camera.global_position
+	var query := PhysicsRayQueryParameters3D.create(origin,origin-camera.global_basis.z*reach,11,[player.get_rid()])
+	var hit := bullet_hit(query)
+	var target: Object = hit.get("collider")
+	if not is_instance_valid(target) or not target.has_method("damage"): return false
+	if target is Node3D and not target.is_visible_in_tree(): return false
+	# Dead infected can remain visible; living Field hare hitboxes use layer 8.
+	if "dead" in target and target.dead: return false
+	if not (target is CollisionObject3D) or (target.collision_layer & 10) == 0: return false
+	if selected == 2: return Flamer.can_hit(self,origin,-camera.global_basis.z,target)
+	return true
 
 func update_controller(dt: float) -> void:
 	if not controller_active or not gamepads.accepts(active_pad):
@@ -896,6 +1022,9 @@ func ui_action(action: String, value = 0) -> void:
 				get_tree().change_scene_to_file("res://night_field.tscn")
 			else: begin_run()
 		"quit": get_tree().quit()
+		"multiplayer": state = "multiplayer"
+		"reconnect_room":
+			if is_shared_session(): call("reconnect_room")
 		"host": ui_start_friends(true)
 		"join": state = "join"
 		"resume":
@@ -919,17 +1048,27 @@ func ui_action(action: String, value = 0) -> void:
 			match state:
 				"settings": close_settings()
 				"controls": state = controls_from
-				"join": state = "menu"
-				"map_select": state = "menu"
+				"join","friends": state = "multiplayer"
+				"map_select","multiplayer": state = "menu"
 				"pause":
 					if "joined" in self and not get("joined"): ui_action("level_select")
 					else: pause_run()
 				"dead","win": ui_action("level_select")
 	sync_cursor()
 
-func ui_start_friends(host: bool, address := "", invite := "") -> void:
+func is_shared_session() -> bool:
+	return "room_map" in self
+
+func ui_start_shared_room(map: String, address: String) -> void:
+	if map not in ["wards","field"]: return
+	get_tree().set_meta("shared_room_options",{"map":map,"url":address})
+	if controller_active: get_tree().set_meta("field_pad",active_pad)
+	get_tree().change_scene_to_file("res://shared_room.tscn")
+
+func ui_start_friends(host: bool, address := "") -> void:
 	if OS.has_feature("web"): return
-	get_tree().set_meta("friends_options",{"host":host,"url":address.strip_edges(),"code":"" if host else invite.strip_edges()})
+	menu_ui.rooms.set_active(false)
+	get_tree().set_meta("friends_options",{"host":host,"url":address.strip_edges()})
 	if controller_active: get_tree().set_meta("field_pad",active_pad)
 	get_tree().change_scene_to_file("res://friends_field.tscn")
 
@@ -945,10 +1084,12 @@ func confirm() -> void:
 		pause_run()
 
 func return_to_menu() -> void:
+	if "joined" in self: get_tree().set_meta("ui_open_shared_rooms",true)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().change_scene_to_file("res://main.tscn")
 
 func restart_run() -> void:
+	if is_shared_session(): return
 	if state=="dead" and field_mode and not level.checkpoint.is_empty():
 		get_tree().set_meta("chapel_retry",level.checkpoint)
 	get_tree().set_meta("restart_run",true)
@@ -970,6 +1111,7 @@ func stick(axis: int) -> float:
 
 func move_input() -> Vector2:
 	if capture: return Vector2.ZERO
+	if touch_mode: return touch_controls.movement if is_instance_valid(touch_controls) else Vector2.ZERO
 	if controller_active:
 		return Vector2(stick(JOY_AXIS_LEFT_X),stick(JOY_AXIS_LEFT_Y)).limit_length()
 	return Vector2(float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A)),float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))).limit_length()
@@ -997,7 +1139,7 @@ func _physics_process(dt: float) -> void:
 	debug_tick += 1
 	if smoke_test:
 		run_checks()
-	if controller_active and state in ["run","pause"] and pad_button(JOY_BUTTON_Y):
+	if controller_active and not is_shared_session() and state in ["run","pause"] and pad_button(JOY_BUTTON_Y):
 		restart_hold += dt
 		if restart_hold >= 1.0:
 			restart_run()
@@ -1050,7 +1192,7 @@ func _physics_process(dt: float) -> void:
 	camera.fov = lerpf(camera.fov,98 if dash_time > 0 else lerpf(88,74 if weapon == 0 else 68,ads_blend),dt*10)
 	animate_weapon(dt,input)
 	muzzle.light_energy = maxf(0,muzzle.light_energy-dt*90)
-	if (pad_axis(JOY_AXIS_TRIGGER_RIGHT) > 0.35 if controller_active else Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
+	if fire_held():
 		shoot()
 	advance_level(dt)
 	for entry in room_lights:
@@ -1059,12 +1201,17 @@ func _physics_process(dt: float) -> void:
 			entry.light.light_energy = entry.base*flicker*(0.02 if blackout_time > 0 else 1.0)
 
 func advance_level(dt: float) -> void:
-	if field_mode and health>0 and state=="run" and lamp.visible:
-		battery_charge = maxf(0.,battery_charge-dt)
-		if battery_charge<=0: set_flashlight(false)
+	update_flashlight(dt)
 	if field_mode: level.tick(dt)
 	else: update_progress()
 	update_pickups(dt)
+
+func update_flashlight(dt: float) -> void:
+	# The simplified touch layout manages the flashlight instead of a button.
+	if touch_mode: set_flashlight(not field_mode or battery_charge > 0)
+	if field_mode and health>0 and state=="run" and lamp.visible:
+		battery_charge = maxf(0.,battery_charge-dt)
+		if battery_charge<=0: set_flashlight(false)
 
 func combat_target(_source: Vector3) -> CharacterBody3D:
 	return player

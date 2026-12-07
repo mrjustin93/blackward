@@ -43,11 +43,11 @@ func check_main_menu() -> void:
 	assert(game.state == "menu")
 	var actions: Array = []
 	for item in game.menu_ui.items: actions.append(item.get_meta("action",""))
-	assert(actions == ["play","controls","preferences","quit"])
+	assert(actions == ["play","multiplayer","controls","preferences","quit"])
 	assert(game.menu_ui.tabs.size() == 2,"Both maps remain selectable on the main screen")
 	var text := "\n".join(game.menu_ui.visible_strings)
 	for forbidden in ["SELECT MAP","CHOOSE A MAP","Restore power.","Some things should","BLACKWARD","NEURAL QUARANTINE","SOLO","CO-OP","HOST","JOIN","players","BACK"]:
-		assert(not forbidden in text,"Clutter or multiplayer entry leaked into main menu: "+forbidden)
+		assert(not forbidden in text,"Unexpected main menu detail: "+forbidden)
 
 func run() -> void:
 	capture_dir = OS.get_environment("BLACKWARD_UI_CAPTURE_DIR")
@@ -58,6 +58,25 @@ func run() -> void:
 	freeze_game()
 	await capture("main-wards")
 	check_main_menu()
+	game.menu_ui.activate("multiplayer")
+	await capture("shared-rooms-checking")
+	assert(game.state=="multiplayer" and game.menu_ui.room_buttons.size()==2)
+	assert(game.menu_ui.rooms.active,"Only the room selector starts status probes")
+	await key(KEY_RIGHT)
+	assert(game.menu_ui.focus_index==1)
+	if not OS.has_feature("web"):
+		await key(KEY_DOWN)
+		await key(KEY_RIGHT)
+		assert(game.menu_ui.items[game.menu_ui.focus_index].get_meta("action")=="host")
+		await key(KEY_RIGHT)
+		await key(KEY_ENTER)
+		assert(game.state=="join" and game.menu_ui.items.size()==3)
+		assert(game.menu_ui.url.text=="wss://blackward.saganweb.com/team")
+		await capture("join-field-host")
+		await key(KEY_ESCAPE)
+		assert(game.state=="multiplayer" and game.menu_ui.items[game.menu_ui.focus_index].get_meta("action")=="join")
+	await key(KEY_ESCAPE)
+	assert(game.state=="menu" and not game.menu_ui.rooms.active)
 	game.menu_ui.activate("preferences")
 	assert(game.menu_ui.settings_page=="Video" and is_instance_valid(game.menu_ui.calibration))
 	var old_brightness: int = game.preferences.brightness
@@ -78,6 +97,7 @@ func run() -> void:
 	await capture("main-field")
 	check_main_menu()
 	await key(KEY_DOWN)
+	await key(KEY_DOWN)
 	await key(KEY_ENTER)
 	assert(game.state == "controls" and game.controls_from == "menu")
 	await capture("keyboard-controls")
@@ -90,10 +110,11 @@ func run() -> void:
 	await key(KEY_ESCAPE)
 	assert(game.state == "controls","Settings returns to Controls")
 	await key(KEY_ESCAPE)
-	assert(game.state == "menu" and game.selected_level == 1 and game.menu_ui.focus_index == 1,"Controls returns to the same map and action focus")
+	assert(game.state == "menu" and game.selected_level == 1 and game.menu_ui.focus_index == 2,"Controls returns to the same map and action focus")
 	await key(KEY_ESCAPE)
 	assert(game.state == "menu","Escape on the root menu must not start or exit the game")
 	await key(KEY_LEFT)
+	await key(KEY_UP)
 	await key(KEY_UP)
 	await key(KEY_ENTER)
 	assert(game.state == "run" and not game.field_mode,"Play starts The Wards directly")
@@ -118,7 +139,7 @@ func run() -> void:
 	# Real viewport pointer events must hit the translated controls, not drawn text.
 	await click(Vector2(535,239))
 	assert(game.state == "menu" and game.selected_level == 1,"Ultrawide map tab hit region must align")
-	await click(Vector2(360,418))
+	await click(Vector2(360,476))
 	assert(game.state == "controls","Ultrawide Controls hit region must align")
 	await key(KEY_ESCAPE)
 	assert(game.selected_level == 1)
@@ -129,6 +150,7 @@ func run() -> void:
 	root.size = Vector2i(1280,720)
 	await process_frame
 	await key(KEY_RIGHT)
+	await key(KEY_UP)
 	await key(KEY_UP)
 	# Launch The Field through the same real main-menu action.
 	var enter := InputEventKey.new()
@@ -176,6 +198,9 @@ func run() -> void:
 	await capture("returned-field-menu")
 	check_main_menu()
 	assert(game.selected_level == 1,"Returning from The Field keeps its map selection")
-	print("MENU CHECK PASS: direct map launches, no multiplayer/clutter, controls/settings/back focus, both pause/results, pointer scaling at 720p/1080p/ultrawide, and return-to-map selection.")
-	game.ui_action("quit")
+	print("MENU CHECK PASS: direct solo launches, shared-room selector and probe lifecycle, controls/settings/back focus, both pause/results, pointer scaling at 720p/1080p/ultrawide, and return-to-map selection.")
+	current_scene.queue_free()
+	await process_frame
+	await create_timer(.25).timeout
+	quit()
 

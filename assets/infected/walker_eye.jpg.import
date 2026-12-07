@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://c0ge2cdpck15a"
 path.s3tc="res://.godot/imported/walker_eye.jpg-56c06935b3a8efae4efe24e9160f42e0.s3tc.ctex"
+path.etc2="res://.godot/imported/walker_eye.jpg-56c06935b3a8efae4efe24e9160f42e0.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/infected/walker_eye.jpg"
-dest_files=["res://.godot/imported/walker_eye.jpg-56c06935b3a8efae4efe24e9160f42e0.s3tc.ctex"]
+dest_files=["res://.godot/imported/walker_eye.jpg-56c06935b3a8efae4efe24e9160f42e0.s3tc.ctex", "res://.godot/imported/walker_eye.jpg-56c06935b3a8efae4efe24e9160f42e0.etc2.ctex"]
 
 [params]
 

@@ -7,12 +7,16 @@ var ground_fires := {}
 var st: SurfaceTool
 var oats := ShaderMaterial.new()
 var meadow_material := ShaderMaterial.new()
+var mobile_lod := false
 
-func build(ground: Node3D, relay_at: Vector2) -> void:
+func build(ground: Node3D, relay_at: Vector2,mobile := false) -> void:
+	mobile_lod = mobile
 	rng.seed = 43914
 	meadow_material.shader = preload("res://assets/night_field/meadow.gdshader")
 	oats.shader = preload("res://assets/night_field/oat_head.gdshader")
 	oats.set_shader_parameter("panicle",preload("res://assets/night_field/wild-oats.png"))
+	for material in [meadow_material,oats]:
+		material.set_shader_parameter("mobile_fade_range",Vector2(37,45) if mobile else Vector2.ZERO)
 	var variants: Array[ArrayMesh] = []
 	for species in 3: variants.append(clump(species))
 	var saved_rng := rng.state
@@ -53,8 +57,8 @@ func build(ground: Node3D, relay_at: Vector2) -> void:
 			for species in 3:
 				var positions: Array = buckets[species]
 				if positions.is_empty(): continue
-				grass_batch(positions,variants[species],0,24)
-				grass_batch(positions,distant[species],24,76)
+				grass_batch(positions,variants[species],0,12 if mobile else 24)
+				grass_batch(positions,distant[species],12 if mobile else 24,45 if mobile else 76)
 
 func ignite_near(point: Vector3) -> void:
 	var cell := Vector2i(floori(point.x),floori(point.z))
@@ -86,7 +90,9 @@ func grass_batch(positions: Array, mesh: ArrayMesh, near_distance: float,far_dis
 	var group := MultiMeshInstance3D.new()
 	group.multimesh = plants
 	group.visibility_range_begin = near_distance
-	group.visibility_range_end = far_distance
+	# A batch spans a nine-metre cell. Give the last batch enough padding for
+	# every individual plant to finish its shader fade before the batch culls.
+	group.visibility_range_end = far_distance+(7.0 if mobile_lod and near_distance>0 else 0.0)
 	group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(group)
 

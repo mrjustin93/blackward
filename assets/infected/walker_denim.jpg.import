@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bqty6mj0a7w6x"
 path.s3tc="res://.godot/imported/walker_denim.jpg-65bdecfc56f158a867fee2987bcd7712.s3tc.ctex"
+path.etc2="res://.godot/imported/walker_denim.jpg-65bdecfc56f158a867fee2987bcd7712.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/infected/walker_denim.jpg"
-dest_files=["res://.godot/imported/walker_denim.jpg-65bdecfc56f158a867fee2987bcd7712.s3tc.ctex"]
+dest_files=["res://.godot/imported/walker_denim.jpg-65bdecfc56f158a867fee2987bcd7712.s3tc.ctex", "res://.godot/imported/walker_denim.jpg-65bdecfc56f158a867fee2987bcd7712.etc2.ctex"]
 
 [params]
 

@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://c6onqrj8xcfrw"
 path.s3tc="res://.godot/imported/soldier_eye.jpg-bee06284d6fc29c4dea1fae6c5bc5a08.s3tc.ctex"
+path.etc2="res://.godot/imported/soldier_eye.jpg-bee06284d6fc29c4dea1fae6c5bc5a08.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/infected/soldier_eye.jpg"
-dest_files=["res://.godot/imported/soldier_eye.jpg-bee06284d6fc29c4dea1fae6c5bc5a08.s3tc.ctex"]
+dest_files=["res://.godot/imported/soldier_eye.jpg-bee06284d6fc29c4dea1fae6c5bc5a08.s3tc.ctex", "res://.godot/imported/soldier_eye.jpg-bee06284d6fc29c4dea1fae6c5bc5a08.etc2.ctex"]
 
 [params]
 

@@ -38,12 +38,12 @@ func build() -> void:
 	add_child(blood)
 	add_child(encounters)
 	encounters.setup(self)
-	build_lighting(self,air,game.preferences.field_daylight)
+	build_lighting(self,air,game.preferences.field_daylight,game.mobile_device)
 	add_child(ground)
 	ground.build(TRACK)
 	add_child(meadow)
 	var station := EXTRACTION+preload("res://night_field_props.gd").OFFSET
-	meadow.build(ground,Vector2(station.x,station.z))
+	meadow.build(ground,Vector2(station.x,station.z),game.mobile_device)
 	add_child(relay)
 	relay.build(ground,EXTRACTION)
 	grow_woods()
@@ -69,7 +69,7 @@ func build() -> void:
 		game.spawn_pickup(spot,"ammo" if spot.z>0 else "health")
 	prepare_reserve()
 
-static func build_lighting(parent: Node3D,air_node: Node3D,daylight := false) -> void:
+static func build_lighting(parent: Node3D,air_node: Node3D,daylight := false,mobile := false) -> void:
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
@@ -92,7 +92,7 @@ static func build_lighting(parent: Node3D,air_node: Node3D,daylight := false) ->
 	moon.directional_shadow_max_distance = 55.0
 	moon.shadow_enabled = true
 	parent.add_child(moon)
-	air_node.configure_lighting(environment,moon,daylight)
+	air_node.configure_lighting(environment,moon,daylight,mobile)
 
 # Keep the first crossing's enemy rigs ready before the player reaches a spawn band.
 var reserve := {}
@@ -145,7 +145,7 @@ func spawn_group(sites: Array, with_crawler := false, wait_in_cover := false) ->
 func grow_woods() -> void:
 	var trees := preload("res://night_woods.gd").new()
 	add_child(trees)
-	trees.build(self)
+	trees.build(self,game.mobile_device)
 
 func watch_flashlight(dt: float) -> void:
 	if watcher==null or watcher.dead or watcher.active: return

@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://c2rc3sa41ffvh"
 path.s3tc="res://.godot/imported/nurse_weave_normal.jpg-d32cf3f70cba14740e786cbe0f2834fe.s3tc.ctex"
+path.etc2="res://.godot/imported/nurse_weave_normal.jpg-d32cf3f70cba14740e786cbe0f2834fe.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/infected/nurse_weave_normal.jpg"
-dest_files=["res://.godot/imported/nurse_weave_normal.jpg-d32cf3f70cba14740e786cbe0f2834fe.s3tc.ctex"]
+dest_files=["res://.godot/imported/nurse_weave_normal.jpg-d32cf3f70cba14740e786cbe0f2834fe.s3tc.ctex", "res://.godot/imported/nurse_weave_normal.jpg-d32cf3f70cba14740e786cbe0f2834fe.etc2.ctex"]
 
 [params]
 

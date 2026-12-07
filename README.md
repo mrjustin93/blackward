@@ -28,7 +28,7 @@ On Windows, `Play.cmd`, `Edit-in-Godot.cmd`, and `Build.cmd` accept an optional
 
 ### Choose a map
 
-Double-click `Play.cmd` and choose **The Wards** or **The Field** directly on the main menu. Click a map or use Left/Right (Xbox D-pad) to preview it; Up/Down selects **Play**, **Controls**, or **Quit**, and Enter/A confirms. Controls includes keyboard/controller help and controller settings. This release is single-player; multiplayer menu entries are hidden and the existing network code is retained for future development.
+Double-click `Play.cmd` and choose **The Wards** or **The Field** directly on the main menu. Click a map or use Left/Right (Xbox D-pad) to preview it; Up/Down selects a menu action, and Enter/A confirms. Controls includes keyboard/controller help and controller settings. The shared rooms Windows playtest adds **Multiplayer**: join The Field or The Wards, with three human slots per room and no player required to host. See [SHARED-ROOMS.md](docs/SHARED-ROOMS.md) for the new package, server, and public routing setup.
 
 The shared pause menu shows a larger map with your position. During play, the darker north-up minimap shows your heading in teal and your objective in amber. Health pouches and ammo cases are collected automatically nearby; health restores up to 24 HP and each ammo case gives 6 shells plus 25 rifle rounds.
 
@@ -41,6 +41,10 @@ The Field shares the original weapons, abilities, grenades, infected, supplies a
 ![In-game views of the meadow, Japanese Church, and infected hare](docs/Night-Field.jpg)
 
 ## Controls
+
+The separate [mobile browser playtest](https://blackward.saganweb.com/mobile/)
+adds landscape touch controls for both maps. See [MOBILE-PLAYTEST.md](docs/MOBILE-PLAYTEST.md)
+for controls, building, hosting, and current device-testing limits.
 
 | Action | Keyboard / mouse | Xbox |
 | --- | --- | --- |
@@ -100,6 +104,11 @@ Install export templates matching your Godot version. Create a `build` folder an
 export the **Windows Desktop** preset to `build/Blackward.exe`, or run `Build.cmd`.
 Share both the exported executable and its PCK. Exports stay out of Git.
 For a portable playtest with a bundled engine, run `tools/Build-UI-Playtest.ps1 -Engine <path-to-Godot.exe>`. It creates a separate v0.5.5 folder and ZIP without overwriting earlier releases.
+
+For the shared rooms playtest, run `tools/Build-Shared-Rooms.ps1 -Engine <path-to-Godot.exe>`.
+It creates a new versioned folder and ZIP, preserving prior releases. The included
+room supervisor runs unattended while the server PC is on; deployment instructions
+are in [SHARED-ROOMS.md](docs/SHARED-ROOMS.md).
 
 ## Collaboration and asset rights
 

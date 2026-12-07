@@ -130,13 +130,35 @@ static func fire(game: Node3D,eye: Vector3,forward: Vector3,nozzle: Vector3,dama
 	if not damage: return
 	var victims: Array = []
 	for enemy in game.enemies:
-		if not enemy.dead: victims.append([enemy,enemy.position+Vector3.UP*(.5 if enemy.kind==1 else 1.1)])
+		if not enemy.dead: victims.append([enemy,enemy_point(enemy)])
 	for hare in game.level.hares.residents:
-		if not hare.dead: victims.append([hare.hitbox,hare.body.position+Vector3.UP*.3])
+		if not hare.dead: victims.append([hare.hitbox,hare_point(hare)])
 	for pair in victims:
-		var offset: Vector3 = pair[1]-eye
-		var along := offset.dot(forward)
-		if along<0 or along>RANGE or (offset-forward*along).length()>.38+along*.14: continue
-		if space.intersect_ray(PhysicsRayQueryParameters3D.create(eye,pair[1],1)).is_empty():
+		if point_in_flame(space,eye,forward,pair[1]):
 			pair[0].damage(17.)
 			if pair[0].has_method("ignite") and not pair[0].dead: pair[0].ignite()
+
+static func enemy_point(enemy: Node3D) -> Vector3:
+	return enemy.position+Vector3.UP*(.5 if enemy.kind==1 else 1.1)
+
+static func hare_point(hare) -> Vector3:
+	return hare.body.position+Vector3.UP*.3
+
+static func point_in_flame(space: PhysicsDirectSpaceState3D,eye: Vector3,forward: Vector3,point: Vector3) -> bool:
+	var offset := point-eye
+	var along := offset.dot(forward)
+	if along<0 or along>RANGE or (offset-forward*along).length()>.38+along*.14: return false
+	return space.intersect_ray(PhysicsRayQueryParameters3D.create(eye,point,1)).is_empty()
+
+static func can_hit(game: Node3D,eye: Vector3,forward: Vector3,target: Object) -> bool:
+	# Mobile auto-fire must agree with the actual damage cone, including the
+	# victim's damage point and cover. It must not use a capsule-edge distance.
+	if not is_instance_valid(target): return false
+	var space := game.get_world_3d().direct_space_state
+	for enemy in game.enemies:
+		if enemy==target:
+			return not enemy.dead and point_in_flame(space,eye,forward,enemy_point(enemy))
+	for hare in game.level.hares.residents:
+		if hare.hitbox==target:
+			return not hare.dead and point_in_flame(space,eye,forward,hare_point(hare))
+	return false

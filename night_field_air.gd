@@ -20,10 +20,12 @@ var atmosphere: Environment
 var sunlight: DirectionalLight3D
 var night_sky: Material
 var day_sky := ProceduralSkyMaterial.new()
+var mobile_lighting := false
 
-func configure_lighting(env: Environment,light: DirectionalLight3D,daylight: bool) -> void:
+func configure_lighting(env: Environment,light: DirectionalLight3D,daylight: bool,mobile := false) -> void:
 	atmosphere = env
 	sunlight = light
+	mobile_lighting = mobile
 	night_sky = env.sky.sky_material
 	day_sky.sky_top_color = Color("688eb8")
 	day_sky.sky_horizon_color = Color("c6d1d3")
@@ -43,6 +45,10 @@ func set_daylight(enabled: bool) -> void:
 	sunlight.light_color = Color("ffebcb") if enabled else Color("c2d8ff")
 	sunlight.light_energy = 1.05 if enabled else .018
 	sunlight.light_volumetric_fog_energy = .08 if enabled else .24
+	# The faint moon does not need a second shadow pass on a phone. Keep
+	# nearby sun shadows when daylight is selected, including mid-run changes.
+	sunlight.shadow_enabled = enabled or not mobile_lighting
+	sunlight.directional_shadow_max_distance = 24.0 if mobile_lighting else 55.0
 
 func build(env: Environment, porch: Vector3) -> void:
 	var glow := GradientTexture2D.new()

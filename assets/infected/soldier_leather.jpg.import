@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://d1fk2eo4xhg2a"
 path.s3tc="res://.godot/imported/soldier_leather.jpg-e9d12057c6efb655a117e4b3559499ae.s3tc.ctex"
+path.etc2="res://.godot/imported/soldier_leather.jpg-e9d12057c6efb655a117e4b3559499ae.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/infected/soldier_leather.jpg"
-dest_files=["res://.godot/imported/soldier_leather.jpg-e9d12057c6efb655a117e4b3559499ae.s3tc.ctex"]
+dest_files=["res://.godot/imported/soldier_leather.jpg-e9d12057c6efb655a117e4b3559499ae.s3tc.ctex", "res://.godot/imported/soldier_leather.jpg-e9d12057c6efb655a117e4b3559499ae.etc2.ctex"]
 
 [params]
 

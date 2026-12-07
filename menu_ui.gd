@@ -4,6 +4,7 @@ extends Control
 # with the drawing, so their focus and pointer regions remain aligned.
 const Ui = preload("res://ui_theme.gd")
 const Map = preload("res://hud_map.gd")
+const Rooms = preload("res://shared_rooms.gd")
 const MainHeading = preload("res://assets/ui/fonts/menu-heading.tres")
 const TitleWear = preload("res://assets/ui/menu-typewear.gdshader")
 const INK := Color("e5dfce")
@@ -12,13 +13,16 @@ const AMBER := Color("d9aa6b")
 const TEAL := Color("83c4b0")
 const DIM := Color("696e6b")
 const DESIGN := Vector2(1280,720)
-const MENU_STATES := ["menu","map_select","pause","settings","controls","join","friends","dead","win"]
+const MENU_STATES := ["menu","map_select","multiplayer","pause","settings","controls","join","friends","dead","win"]
 var game: Node3D
+var rooms: Node
+var room_buttons: Dictionary = {}
+var cached_joined := false
+var cached_connecting := false
 var surface := Control.new()
 var items: Array[Control] = []
 var tabs: Array[Button] = []
 var url: LineEdit
-var code: LineEdit
 var join_error := ""
 var visible_strings: Array[String] = []
 var cached_state := ""
@@ -41,7 +45,13 @@ var design_origin := Vector2.ZERO
 var wards_background: Texture2D
 var field_background: Texture2D
 var saved_url := "wss://blackward.saganweb.com/team"
-var saved_code := ""
+var cached_mobile := false
+var cached_mobile_size := Vector2.ZERO
+var mobile_setting_buttons: Dictionary = {}
+const MOBILE_ROWS := {
+	"Video":["BRIGHTNESS","RESOLUTION","FRAME RATE","FIELD DAY MODE"],
+	"Audio":["MASTER","MUSIC","EFFECTS"],
+	"Controls":["TOUCH SENSITIVITY"]}
 
 class WornHeading extends Control:
 	var font: Font
@@ -55,6 +65,9 @@ func setup(game_node: Node3D) -> void:
 	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	surface.size = DESIGN
 	add_child(surface)
+	rooms = Rooms.new()
+	add_child(rooms)
+	rooms.changed.connect(room_changed)
 	if ResourceLoader.exists("res://assets/ui/menu_wards.png"):
 		wards_background = load("res://assets/ui/menu_wards.png")
 	if ResourceLoader.exists("res://assets/ui/menu_field.png"):
@@ -64,21 +77,34 @@ func setup(game_node: Node3D) -> void:
 func _process(_delta: float) -> void:
 	if game == null: return
 	refresh()
-	queue_redraw()
+	# Mobile menus are static between state, size and focus changes. Their
+	# controls already request redraws when those change.
+	if visible and not is_touch(): queue_redraw()
 
 func refresh() -> void:
 	if not is_instance_valid(game) or not is_inside_tree(): return
+	var was_visible := visible
 	visible = game.state in MENU_STATES
+	rooms.set_active(game.state == "multiplayer")
 	if not visible: return
-	scale_factor = minf(size.x/DESIGN.x,size.y/DESIGN.y)
-	design_origin = (size-DESIGN*scale_factor)*.5
+	if not was_visible: queue_redraw()
+	var mobile := is_touch()
+	scale_factor = 1.0 if mobile else minf(size.x/DESIGN.x,size.y/DESIGN.y)
+	design_origin = Vector2.ZERO if mobile else (size-DESIGN*scale_factor)*.5
 	surface.position = design_origin
 	surface.scale = Vector2.ONE*scale_factor
-	if cached_state != game.state or cached_level != game.selected_level:
+	surface.size = size if mobile else DESIGN
+	var joined: bool = bool(game.get("joined")) if is_coop() else false
+	var connecting: bool = is_shared() and bool(game.get("connecting"))
+	if cached_state != game.state or cached_level != game.selected_level or cached_mobile != mobile or (mobile and cached_mobile_size != size) or cached_joined != joined or cached_connecting != connecting:
 		var same_state: bool = cached_state == game.state
 		if not same_state and not cached_state.is_empty(): saved_focus[cached_state] = focus_index
 		cached_state = game.state
 		cached_level = game.selected_level
+		cached_mobile = mobile
+		cached_mobile_size = size
+		cached_joined = joined
+		cached_connecting = connecting
 		build_controls(focus_index if same_state else int(saved_focus.get(game.state,0)))
 	if cached_device != game.controller_active:
 		cached_device = game.controller_active
@@ -87,9 +113,7 @@ func refresh() -> void:
 
 func build_controls(preferred: int = 0) -> void:
 	if is_instance_valid(url): saved_url = url.text
-	if is_instance_valid(code): saved_code = code.text
 	url = null
-	code = null
 	for child in surface.get_children():
 		surface.remove_child(child)
 		child.queue_free()
@@ -97,6 +121,12 @@ func build_controls(preferred: int = 0) -> void:
 	sliders.clear()
 	items.clear()
 	tabs.clear()
+	mobile_setting_buttons.clear()
+	room_buttons.clear()
+	if is_touch():
+		build_mobile_controls()
+		finish_controls(preferred)
+		return
 	match game.state:
 		"menu","map_select":
 			var title := WornHeading.new()
@@ -121,11 +151,26 @@ func build_controls(preferred: int = 0) -> void:
 			play_wear.shader = TitleWear
 			play_wear.set_shader_parameter("wear",0.04)
 			items[-1].material = play_wear
-			add_action("CONTROLS","controls",Vector2(100,395),32)
-			add_action("SETTINGS","preferences",Vector2(100,453),32)
-			add_action("QUIT","quit",Vector2(100,511),32)
+			add_action("MULTIPLAYER","multiplayer",Vector2(100,395),32)
+			add_action("CONTROLS","controls",Vector2(100,453),32)
+			add_action("SETTINGS","preferences",Vector2(100,511),32)
+			add_action("QUIT","quit",Vector2(100,569),32)
 			for item in items: item.add_theme_font_override("font",Ui.MENU_TITLE)
 			for item in items: item.add_theme_color_override("font_color",INK.darkened(.09))
+		"multiplayer":
+			for i in 2:
+				var map: String = Rooms.MAPS[i]
+				var card := make_button("",Vector2(96+i*562,179),Vector2(526,403),20)
+				card.set_meta("room",map)
+				card.pressed.connect(activate_room.bind(map))
+				items.append(card)
+				room_buttons[map] = card
+				room_changed(map)
+			add_action("BACK TO MAIN MENU","back",Vector2(96,608),18)
+			if not OS.has_feature("web"):
+				add_action("HOST THE FIELD","host",Vector2(504,608),18)
+				add_action("JOIN FIELD HOST","join",Vector2(908,608),18)
+				items[-1].size.x = 260
 		"pause":
 			var disconnected: bool = is_coop() and not game.joined
 			if not disconnected:
@@ -133,7 +178,9 @@ func build_controls(preferred: int = 0) -> void:
 				add_action("CONTROLS","controls",Vector2(64,258),23)
 				add_action("SETTINGS","preferences",Vector2(64,318),23)
 				if can_restart(): add_action("RESTART RUN","restart",Vector2(64,402),21)
-			add_action("MAIN MENU","level_select",Vector2(64,457),21)
+			if disconnected and is_shared() and not game.connecting: add_action("RECONNECT","reconnect_room",Vector2(64,367),23)
+			var leave := "CANCEL" if is_shared() and game.connecting else ("LEAVE ROOM" if is_shared() else "MAIN MENU")
+			add_action(leave,"level_select",Vector2(64,457),21)
 		"settings":
 			for i: int in SETTINGS_ROWS[settings_page].size():
 				var y := 221+i*(51 if settings_page=="Video" else 56)
@@ -176,19 +223,19 @@ func build_controls(preferred: int = 0) -> void:
 			if game.controls_from!="settings": add_action("CONTROLLER SETTINGS","settings",Vector2(100,555),22)
 			add_action("BACK","back",Vector2(100,610),22)
 		"join","friends":
-			url = make_edit(Vector2(100,285),Vector2(660,48),saved_url,"Host address",false)
-			code = make_edit(Vector2(100,389),Vector2(660,48),saved_code,"Invite code",true)
-			url.text_submitted.connect(func(_value: String): code.grab_focus())
-			code.text_submitted.connect(func(_value: String): submit_join())
+			url = make_edit(Vector2(100,285),Vector2(660,48),saved_url,"Host address")
+			url.text_submitted.connect(func(_value: String): submit_join())
 			items.append(url)
-			items.append(code)
-			add_action("JOIN CO-OP","join_submit",Vector2(100,491),25)
-			add_action("BACK","back",Vector2(100,553),20)
+			add_action("JOIN GAME","join_submit",Vector2(100,391),25)
+			add_action("BACK","back",Vector2(100,453),20)
 		"dead","win":
 			if can_restart():
 				var retry := "RETRY FROM JAPANESE CHURCH EXIT" if has_checkpoint() and game.state == "dead" else "RESTART RUN"
 				add_action(retry,"restart",Vector2(100,531),23)
-			add_action("MAIN MENU","level_select",Vector2(100,585),21)
+			add_action("LEAVE ROOM" if is_shared() else "MAIN MENU","level_select",Vector2(100,585),21)
+	finish_controls(preferred)
+
+func finish_controls(preferred: int) -> void:
 	for i in items.size():
 		var item := items[i]
 		item.focus_entered.connect(focused.bind(i))
@@ -221,14 +268,13 @@ func add_action(label: String, action: String, at: Vector2, points: int) -> void
 	button.pressed.connect(activate.bind(action))
 	items.append(button)
 
-func make_edit(at: Vector2, extent: Vector2, value: String, hint: String, secret: bool) -> LineEdit:
+func make_edit(at: Vector2, extent: Vector2, value: String, hint: String) -> LineEdit:
 	var edit := LineEdit.new()
 	edit.position = at
 	edit.size = extent
 	edit.text = value
 	edit.placeholder_text = hint
-	edit.secret = secret
-	edit.max_length = 256 if not secret else 128
+	edit.max_length = 256
 	edit.add_theme_font_override("font",Ui.BODY)
 	edit.add_theme_font_size_override("font_size",22)
 	edit.add_theme_color_override("font_color",INK)
@@ -266,24 +312,37 @@ func activate(action: String) -> void:
 	game.ui_action(action)
 	refresh()
 
+func room_changed(map: String) -> void:
+	if room_buttons.has(map):
+		var status: Dictionary = rooms.info(map)
+		var full: bool = bool(status.get("online",false)) and (int(status.get("players",0))>=3 or status.get("phase","")=="full")
+		var button: Button = room_buttons[map]
+		# A full room remains focusable so keyboard users can read its state.
+		button.tooltip_text = "Room full" if full else ("Join the "+map if status.get("online",false) else "Retry connection")
+	queue_redraw()
+
+func activate_room(map: String) -> void:
+	var status: Dictionary = rooms.info(map)
+	if not bool(status.get("online",false)):
+		rooms.request(map)
+		return
+	if int(status.get("players",0))>=3 or status.get("phase","")=="full": return
+	rooms.set_active(false)
+	game.ui_start_shared_room(map,Rooms.endpoint(map))
+
 func submit_join() -> void:
-	if not is_instance_valid(url) or not is_instance_valid(code): return
+	if not is_instance_valid(url): return
 	var endpoint := url.text.strip_edges()
-	var invite := code.text.strip_edges()
 	if endpoint.is_empty():
 		join_error = "Enter the host address."
 		url.grab_focus()
 	elif not (endpoint.begins_with("wss://") or endpoint.begins_with("ws://127.0.0.1:") or endpoint.begins_with("ws://localhost:")):
 		join_error = "Use a secure wss:// host address (or a local test address)."
 		url.grab_focus()
-	elif invite.is_empty():
-		join_error = "Enter the invite code from your host."
-		code.grab_focus()
 	else:
 		saved_url = endpoint
-		saved_code = invite
 		join_error = ""
-		game.ui_start_friends(false,endpoint,invite)
+		game.ui_start_friends(false,endpoint)
 	queue_redraw()
 
 func switch_page(page: String) -> void:
@@ -301,6 +360,9 @@ func set_slider(value: float,index: int) -> void:
 	update_settings()
 
 func update_settings() -> void:
+	if is_touch():
+		update_mobile_settings()
+		return
 	var values: Array = []
 	var prefs = game.preferences
 	match settings_page:
@@ -351,15 +413,20 @@ func navigate(direction: int) -> void:
 
 func move_horizontal(direction: int) -> void:
 	if game.state in ["menu","map_select"]: choose_map(posmod(game.selected_level+direction,2))
+	elif game.state == "multiplayer":
+		if focus_index < 2:
+			focus_index = posmod(focus_index+direction,2)
+		else:
+			focus_index = 2+posmod(focus_index-2+direction,items.size()-2)
+		items[focus_index].grab_focus()
 	elif game.state == "settings" and focus_index < SETTINGS_ROWS[settings_page].size(): adjust_setting(focus_index,direction)
 
 func confirm_focus() -> void:
 	if items.is_empty(): return
 	var item := items[focus_index]
-	if item is Button: item.pressed.emit()
+	if item is Button and not item.disabled: item.pressed.emit()
 	elif item is LineEdit:
-		if item == url: code.grab_focus()
-		else: submit_join()
+		submit_join()
 
 func handle_input(event: InputEvent) -> bool:
 	refresh()
@@ -436,10 +503,13 @@ func handle_input(event: InputEvent) -> bool:
 	return true
 
 func is_coop() -> bool:
-	return game.has_method("show_team")
+	return is_shared() or game.has_method("show_team")
+
+func is_shared() -> bool:
+	return "room_map" in game
 
 func can_restart() -> bool:
-	return not is_coop() or (game.hosting and game.joined)
+	return not is_shared() and (not is_coop() or (game.hosting and game.joined))
 
 func has_checkpoint() -> bool:
 	return game.field_mode and is_instance_valid(game.level) and not game.level.checkpoint.is_empty()
@@ -465,6 +535,9 @@ func spaced(at: Vector2, value: String, points: int = 13, color: Color = MUTED, 
 func _draw() -> void:
 	visible_strings.clear()
 	if game == null or not visible: return
+	if is_touch():
+		draw_mobile()
+		return
 	var live_view: bool = game.state=="settings" and settings_page=="Video" and game.settings_from=="pause"
 	if not live_view: draw_rect(Rect2(Vector2.ZERO,size),Color("070c10"))
 	draw_set_transform(design_origin,0,Vector2.ONE*scale_factor)
@@ -488,6 +561,7 @@ func _draw() -> void:
 		draw_rect(Rect2(0,y,1280,6),Color(.008,.014,.018,shade))
 	match game.state:
 		"menu","map_select": draw_title_screen()
+		"multiplayer": draw_multiplayer()
 		"pause": draw_pause()
 		"settings": draw_settings()
 		"controls": draw_controls()
@@ -509,11 +583,60 @@ func draw_title_screen() -> void:
 		tabs[i].add_theme_color_override("font_color",INK if selected else MUTED.darkened(.25))
 		if selected: scratch_line(Vector2(91+i*174,261),154,AMBER)
 
+func draw_multiplayer() -> void:
+	draw_rect(Rect2(Vector2.ZERO,DESIGN),Color(.014,.026,.029,.83))
+	spaced(Vector2(98,58),"SHARED CO-OP ROOMS",13,TEAL,3)
+	text_at(Vector2(94,112),"MULTIPLAYER",48,INK,true)
+	text_at(Vector2(98,146),"Choose a map. Join the game already running.",19,MUTED)
+	for i in 2:
+		var map: String = Rooms.MAPS[i]
+		var status: Dictionary = rooms.info(map)
+		var online: bool = status.get("online",false)
+		var checking: bool = status.get("checking",false)
+		var full: bool = online and (int(status.get("players",0))>=3 or status.get("phase","")=="full")
+		var at := Vector2(96+i*562,179)
+		var rect := Rect2(at,Vector2(526,403))
+		draw_rect(rect,Color("152322"))
+		var texture := wards_background if i==0 else field_background
+		if texture:
+			var art := Rect2(at+Vector2.ONE,Vector2(524,181))
+			var source := Vector2(texture.get_width(),texture.get_height())
+			var cropped := Vector2(source.x,source.x*art.size.y/art.size.x)
+			draw_texture_rect_region(texture,art,Rect2((source-cropped)*.5,cropped))
+			for row in range(0,70,5):
+				draw_rect(Rect2(at+Vector2(1,112+row),Vector2(524,5)),Color(.082,.137,.133,float(row)/70.))
+		spaced(at+Vector2(24,31),"THE WARDS" if i==0 else "THE FIELD",12,INK,3)
+		text_at(at+Vector2(24,215),"THE WARDS" if i==0 else "THE FIELD",30,INK,true)
+		var count := "%d / 3 PLAYERS" % int(status.get("players",0)) if online else "— / 3 PLAYERS"
+		var count_width := Ui.BODY.get_string_size(count,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x
+		text_at(at+Vector2(502-count_width,213),count,15,TEAL if online else MUTED)
+		var phase := "Checking connection…" if checking and not online else "Room offline"
+		if online:
+			phase = "Room full" if full else "Run underway"
+			if status.get("phase","")=="waiting": phase = "Ready for a new run"
+			elif status.get("phase","")=="restarting": phase = "New run in %ds" % maxi(0,ceili(float(status.get("restart_in",0))))
+		draw_circle(at+Vector2(27,247),3,TEAL if online and not full else (AMBER if full else DIM))
+		text_at(at+Vector2(39,252),phase,17,INK)
+		var detail := str(status.get("progress","")) if online else ("Contacting the shared room." if checking else "Could not reach this room. Retry to check again.")
+		if full: detail = "All three places are occupied. Check back shortly."
+		wrapped_text(at+Vector2(24,284),detail,478,16,MUTED)
+		var action := "JOIN THE WARDS" if i==0 else "JOIN THE FIELD"
+		if full: action = "ROOM FULL"
+		elif not online: action = "CHECKING…" if checking else "RETRY CONNECTION"
+		var action_rect := Rect2(at+Vector2(24,337),Vector2(478,45))
+		var available := online and not full
+		draw_rect(action_rect,AMBER if available else Color("293a37"))
+		if not available: draw_rect(action_rect,Color("53615a"),false,1)
+		var action_width := Ui.BODY.get_string_size(action,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
+		text_at(action_rect.position+Vector2((478-action_width)*.5,29),action,18,Color("172521") if available else MUTED)
+		draw_rect(rect,AMBER if focus_index==i else Color("44514a"),false,2 if focus_index==i else 1)
+
 func draw_pause() -> void:
 	draw_rect(Rect2(Vector2.ZERO,DESIGN),Color(.009,.018,.022,.35))
 	spaced(Vector2(64,77),"THE FIELD" if game.field_mode else "THE WARDS",15,INK,4)
 	var disconnected: bool = is_coop() and not game.joined
-	text_at(Vector2(60,139),"DISCONNECTED" if disconnected else "PAUSED",43,INK)
+	var connecting: bool = is_shared() and game.connecting
+	text_at(Vector2(60,139),"JOINING ROOM" if connecting else ("DISCONNECTED" if disconnected else ("ROOM MENU" if is_shared() else "PAUSED")),43,INK)
 	draw_line(Vector2(64,160),Vector2(330,160),AMBER,1.5)
 	draw_line(Vector2(480,48),Vector2(480,640),Color(.55,.57,.52,.35),1)
 	draw_line(Vector2(64,377),Vector2(340,377),Color(.55,.57,.52,.35),1)
@@ -526,7 +649,11 @@ func draw_pause() -> void:
 	text_at(Vector2(783,619),"INFECTED NEUTRALIZED  %d" % game.kills,17,INK)
 	if disconnected:
 		wrapped_text(Vector2(64,205),game.network_label.text,350,18,MUTED)
-		text_at(Vector2(64,320),"Return to level select to reconnect.",16,MUTED)
+		if connecting: wrapped_text(Vector2(64,281),"Loading the current shared run…",350,18,TEAL)
+		if not is_shared(): text_at(Vector2(64,320),"Return to level select to reconnect.",16,MUTED)
+	elif is_shared():
+		text_at(Vector2(64,545),"The room keeps running.",17,TEAL)
+		wrapped_text(Vector2(64,577),"Your character stays in the world while this menu is open.",340,16,MUTED)
 	elif is_coop() and not game.hosting:
 		text_at(Vector2(64,555),"Only the host can restart the team.",15,MUTED)
 		if game.host_phase != "run": text_at(Vector2(64,582),"The host has paused the run.",15,AMBER)
@@ -560,8 +687,7 @@ func draw_join() -> void:
 	spaced(Vector2(101,164),"THE FIELD CO-OP",14,MUTED,4)
 	text_at(Vector2(99,223),"JOIN THE HOST",29,INK)
 	spaced(Vector2(101,269),"HOST ADDRESS",12,MUTED,3)
-	spaced(Vector2(101,373),"INVITE CODE",12,MUTED,3)
-	text_at(Vector2(101,465),join_error if not join_error.is_empty() else "Get the address and invite code from the host.",16,AMBER if not join_error.is_empty() else MUTED)
+	if not join_error.is_empty(): text_at(Vector2(101,368),join_error,16,AMBER)
 	text_at(Vector2(824,291),"THE FIELD",21,INK)
 	text_at(Vector2(824,326),"Up to 3 players",18,MUTED)
 	text_at(Vector2(824,356),"Each player runs the PC game.",16,MUTED)
@@ -577,6 +703,11 @@ func draw_result() -> void:
 	stats += "     /     HEADSHOTS  %d" % game.headshots
 	text_at(Vector2(101,207),stats,20,INK)
 	draw_line(Vector2(101,233),Vector2(1175,233),Color(.55,.57,.52,.35),1)
+	if is_shared():
+		text_at(Vector2(101,287),"The shared run has ended.",23,INK)
+		text_at(Vector2(101,331),"A new run starts in %d seconds." % maxi(0,ceili(game.reset_countdown)),21,TEAL)
+		text_at(Vector2(101,374),"Stay in the room to play again together.",18,MUTED)
+		return
 	if game.field_mode:
 		if game.state == "dead" and has_checkpoint(): text_at(Vector2(101,287),"Japanese Church exit checkpoint available.",20,MUTED)
 		elif game.state == "win": text_at(Vector2(101,287),"The signal is restored.",20,MUTED)
@@ -591,6 +722,7 @@ func draw_selection() -> void:
 	if items.is_empty(): return
 	var item := items[focus_index]
 	if item is LineEdit: return
+	if game.state=="multiplayer" and item.has_meta("room"): return
 	var y: float = item.position.y+item.size.y*.5
 	var tint := AMBER
 	draw_line(Vector2(item.position.x-25,y),Vector2(item.position.x-9,y),tint,2)
@@ -610,7 +742,7 @@ func draw_footer() -> void:
 	elif game.state in ["join","friends"]: footer = "D-PAD  Navigate       A  Select       B  Back" if pad else "TAB  Next field       ENTER  Continue       ESC  Back"
 	elif game.state == "pause": footer = "A  Select       B / START  Resume" if pad else "↑ / ↓  Navigate       ENTER  Select       ESC  Resume"
 	if game.state == "pause" and is_coop() and not game.joined:
-		footer = "A  Level select       B  Back" if pad else "ENTER  Level select       ESC  Back"
+		footer = "A  Select       B  Leave room" if pad else "↑ / ↓  Navigate       ENTER  Select       ESC  Leave room"
 	text_at(Vector2(64,681),footer,14,MUTED)
 	if game.state not in ["menu","map_select"]: text_at(Vector2(1140,681),Ui.VERSION,13,DIM)
 
@@ -625,3 +757,169 @@ func wrapped_text(at: Vector2, value: String, width: float, points: int, color: 
 			line = word
 		else: line = candidate
 	if not line.is_empty(): text_at(Vector2(at.x,y),line,points,color)
+
+func is_touch() -> bool:
+	return is_instance_valid(game) and bool(game.get("touch_mode"))
+
+func mobile_button(label: String, at: Vector2, extent: Vector2, primary := false) -> Button:
+	var button := make_button(label,at,extent,16)
+	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.add_theme_color_override("font_color",INK)
+	for state_name in ["normal","hover","pressed","focus"]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(.10,.16,.16,.92) if primary else Color(.035,.055,.06,.86)
+		box.border_color = TEAL if primary else Color(.38,.43,.42,.6)
+		if state_name in ["pressed","focus"]: box.border_color = AMBER
+		box.set_border_width_all(1)
+		box.set_corner_radius_all(7)
+		box.content_margin_left = 9
+		box.content_margin_right = 9
+		button.add_theme_stylebox_override(state_name,box)
+	return button
+
+func mobile_action(label: String, action: String, at: Vector2, extent: Vector2, primary := false) -> void:
+	var button := mobile_button(label,at,extent,primary)
+	button.set_meta("action",action)
+	button.pressed.connect(activate.bind(action))
+	items.append(button)
+
+func build_mobile_controls() -> void:
+	var left := 30.0
+	var panel_width := minf(310,size.x*.46)
+	match game.state:
+		"menu","map_select":
+			for i in 2:
+				var tab := mobile_button(["THE WARDS","THE FIELD"][i],Vector2(left+i*(panel_width*.5+4),92),Vector2(panel_width*.5-4,48),game.selected_level==i)
+				tab.pressed.connect(choose_map.bind(i))
+				tabs.append(tab)
+			mobile_action("PLAY","play",Vector2(left,154),Vector2(panel_width,56),true)
+			mobile_action("CONTROLS","controls",Vector2(left,222),Vector2(panel_width*.5-4,48))
+			mobile_action("SETTINGS","preferences",Vector2(left+panel_width*.5+4,222),Vector2(panel_width*.5-4,48))
+		"pause":
+			var labels := [["RESUME","resume"],["SETTINGS","preferences"],["CONTROLS","controls"]]
+			if can_restart(): labels.append(["RESTART RUN","restart"])
+			labels.append(["MAIN MENU","level_select"])
+			for i in labels.size():
+				mobile_action(labels[i][0],labels[i][1],Vector2(left,70+i*55),Vector2(235,48),i==0)
+		"settings":
+			mobile_action("SAVE & BACK","back",Vector2(size.x-182,16),Vector2(152,48))
+			for i in 3:
+				var page: String = ["Video","Audio","Controls"][i]
+				var tab := mobile_button(page.to_upper(),Vector2(left+i*132,76),Vector2(124,48),page==settings_page)
+				tab.pressed.connect(switch_page.bind(page))
+				items.append(tab)
+			var width := (size.x-72)*.5
+			for i in MOBILE_ROWS[settings_page].size():
+				var at := Vector2(left+(i%2)*(width+12),140+(i/2)*68)
+				var stepped: bool = settings_page!="Video" or i!=3
+				var row := mobile_button("",at+Vector2(52 if stepped else 0,0),Vector2(width-104 if stepped else width,56))
+				row.add_theme_font_size_override("font_size",13)
+				row.pressed.connect(adjust_mobile_setting.bind(i,1))
+				mobile_setting_buttons[i] = row
+				items.append(row)
+				if stepped:
+					for step_dir in [-1,1]:
+						var step_button := mobile_button("−" if step_dir<0 else "+",at+Vector2(0 if step_dir<0 else width-48,0),Vector2(48,56))
+						step_button.pressed.connect(adjust_mobile_setting.bind(i,step_dir))
+						items.append(step_button)
+			if settings_page=="Controls" and game.settings_from!="controls":
+				mobile_action("TOUCH CONTROLS","layout",Vector2(left,220),Vector2(250,48))
+			update_mobile_settings()
+		"controls":
+			mobile_action("BACK","back",Vector2(size.x-142,16),Vector2(112,48))
+			if game.controls_from!="settings":
+				mobile_action("TOUCH SETTINGS","settings",Vector2(left,size.y-68),Vector2(205,48))
+		"dead","win":
+			var y := size.y-80
+			if can_restart():
+				mobile_action("RETRY CHECKPOINT" if has_checkpoint() and game.state=="dead" else "RESTART RUN","restart",Vector2(left,y),Vector2(246,52),true)
+			mobile_action("MAIN MENU","level_select",Vector2(left+262,y),Vector2(210,52))
+		_:
+			mobile_action("BACK","back",Vector2(left,size.y-70),Vector2(160,48))
+
+func update_mobile_settings() -> void:
+	if mobile_setting_buttons.is_empty(): return
+	var prefs = game.preferences
+	var values: Array = []
+	match settings_page:
+		"Video":
+			var resolution: Vector2i = prefs.RESOLUTIONS[prefs.resolution]
+			values = [str(prefs.brightness)+"%","AUTO" if resolution==Vector2i.ZERO else "%d × %d" % [resolution.x,resolution.y],str(prefs.cap)+" FPS" if prefs.cap else "AUTO","ON" if prefs.field_daylight else "OFF"]
+		"Audio":
+			for volume in prefs.volumes: values.append(str(volume)+"%")
+		"Controls": values = ["%.1f" % game.touch_sensitivity]
+	for i in mobile_setting_buttons:
+		mobile_setting_buttons[i].text = MOBILE_ROWS[settings_page][i]+"\n"+str(values[i])
+
+func adjust_mobile_setting(index: int, direction: int) -> void:
+	var prefs = game.preferences
+	match settings_page:
+		"Video":
+			match index:
+				0:
+					prefs.brightness = clampi(prefs.brightness+direction*5,50,180)
+					game.camera.attributes.exposure_multiplier = prefs.brightness/100.0
+				1:
+					prefs.resolution = posmod(prefs.resolution+direction,prefs.RESOLUTIONS.size())
+					game.update_web_resolution()
+				2:
+					prefs.cap = prefs.FPS_LIMITS[posmod(prefs.FPS_LIMITS.find(prefs.cap)+direction,prefs.FPS_LIMITS.size())]
+					Engine.max_fps = prefs.cap
+				3:
+					prefs.field_daylight = not prefs.field_daylight
+					if game.field_mode: game.level.air.set_daylight(prefs.field_daylight)
+		"Audio":
+			prefs.volumes[index] = clampi(prefs.volumes[index]+direction*5,0,100)
+			prefs.apply_volume(index)
+		"Controls": game.touch_sensitivity = clampf(game.touch_sensitivity+direction*.1,.3,2.5)
+	update_mobile_settings()
+
+func draw_mobile() -> void:
+	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+	draw_rect(Rect2(Vector2.ZERO,size),Color("070c10"))
+	var field: bool = game.field_mode if game.state in ["pause","dead","win"] else game.selected_level==1
+	var texture := field_background if field else wards_background
+	if texture!=null:
+		var image_scale := maxf(size.x/texture.get_width(),size.y/texture.get_height())
+		var image_size := texture.get_size()*image_scale
+		draw_texture_rect(texture,Rect2((size-image_size)*.5,image_size),false)
+	var main: bool = game.state in ["menu","map_select"]
+	draw_rect(Rect2(Vector2.ZERO,size),Color(.009,.016,.020,.28 if main else .86))
+	if main:
+		for x in range(0,int(size.x),8):
+			var shade := .82*(1.-smoothstep(140,size.x*.8,float(x)))
+			draw_rect(Rect2(x,0,8,size.y),Color(.009,.016,.020,shade))
+		text_at(Vector2(29,62),"THE FIELD" if field else "THE WARDS",43,INK,true)
+		text_at(Vector2(31,300),"Move left. Aim right.",14,MUTED)
+		text_at(Vector2(31,323),"Aim at an enemy to fire automatically.",14,MUTED)
+	elif game.state=="pause":
+		text_at(Vector2(30,43),"PAUSED",29,INK)
+		var map_rect := Rect2(292,70,maxf(100,size.x-322),maxf(110,size.y-180))
+		Map.draw_to(self,game,map_rect,game.field_mode,true)
+		wrapped_text(Vector2(292,map_rect.end.y+28),objective(),map_rect.size.x,14,INK)
+	elif game.state=="settings":
+		text_at(Vector2(30,47),"SETTINGS",28,INK)
+		if settings_page=="Controls":
+			wrapped_text(Vector2(30,306),"Lower sensitivity for precise aiming. Higher sensitivity turns faster.",size.x-60,14,MUTED)
+		elif settings_page=="Video":
+			wrapped_text(Vector2(30,304),"AUTO keeps the phone render resolution modest. Lower resolution can improve frame rate.",size.x-60,13,MUTED)
+	elif game.state=="controls":
+		text_at(Vector2(30,47),"TOUCH CONTROLS",28,INK)
+		var column := (size.x-72)*.5
+		var sections := [
+			["MOVE","Drag anywhere in the lower left to move."],
+			["AIM & AUTO-FIRE","Drag the right side to aim. Your weapon fires automatically when an enemy is in your sights."],
+			["SWITCH WEAPON","Tap the weapon button to cycle through the guns you have collected."],
+			["PAUSE & INTERACT","Tap pause to take a break or change settings. USE appears beside the power switch."]]
+		for i in sections.size():
+			var at := Vector2(30+(i%2)*(column+12),100+(i/2)*105)
+			text_at(at,sections[i][0],14,AMBER)
+			wrapped_text(at+Vector2(0,25),sections[i][1],column,14,INK)
+	elif game.state in ["dead","win"]:
+		text_at(Vector2(30,56),"SIGNAL LOST" if game.state=="dead" else ("RELAY ONLINE" if field else "QUARANTINE BROKEN"),32,AMBER if game.state=="dead" else INK)
+		text_at(Vector2(30,104),"TIME  "+game.format_time(game.elapsed)+"     KILLS  "+str(game.kills),17,INK)
+		if game.state=="dead" and has_checkpoint():
+			wrapped_text(Vector2(30,150),"Your checkpoint at the Japanese Church exit is ready.",size.x-60,16,MUTED)
+		elif game.state=="win": text_at(Vector2(30,150),"You made it out.",17,MUTED)
+	for child in surface.get_children():
+		if child is Button and child.visible: visible_strings.append(child.text)

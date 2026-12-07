@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://ca0547jsv6lgh"
 path.s3tc="res://.godot/imported/runner_hair.jpg-58a352cf8e2ae80455902abd4c99d587.s3tc.ctex"
+path.etc2="res://.godot/imported/runner_hair.jpg-58a352cf8e2ae80455902abd4c99d587.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/infected/runner_hair.jpg"
-dest_files=["res://.godot/imported/runner_hair.jpg-58a352cf8e2ae80455902abd4c99d587.s3tc.ctex"]
+dest_files=["res://.godot/imported/runner_hair.jpg-58a352cf8e2ae80455902abd4c99d587.s3tc.ctex", "res://.godot/imported/runner_hair.jpg-58a352cf8e2ae80455902abd4c99d587.etc2.ctex"]
 
 [params]
 

@@ -42,7 +42,6 @@ class LocalGame extends Friends:
 	var local_peer: LocalPeer
 	func open_network() -> void:
 		hosting = local_peer.id==1
-		invitation = "test"
 		install_peer(local_peer)
 
 var peers := {}

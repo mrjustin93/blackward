@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://54m7w61o1inf"
 path.s3tc="res://.godot/imported/nurse_hair.jpg-02e7e4975930c391b53538fa5db470dd.s3tc.ctex"
+path.etc2="res://.godot/imported/nurse_hair.jpg-02e7e4975930c391b53538fa5db470dd.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/infected/nurse_hair.jpg"
-dest_files=["res://.godot/imported/nurse_hair.jpg-02e7e4975930c391b53538fa5db470dd.s3tc.ctex"]
+dest_files=["res://.godot/imported/nurse_hair.jpg-02e7e4975930c391b53538fa5db470dd.s3tc.ctex", "res://.godot/imported/nurse_hair.jpg-02e7e4975930c391b53538fa5db470dd.etc2.ctex"]
 
 [params]
 

@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://d1dhqo17nhcua"
 path.s3tc="res://.godot/imported/brute_denim.jpg-fc2a97d4d58192e4de1fe8026de7c326.s3tc.ctex"
+path.etc2="res://.godot/imported/brute_denim.jpg-fc2a97d4d58192e4de1fe8026de7c326.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/infected/brute_denim.jpg"
-dest_files=["res://.godot/imported/brute_denim.jpg-fc2a97d4d58192e4de1fe8026de7c326.s3tc.ctex"]
+dest_files=["res://.godot/imported/brute_denim.jpg-fc2a97d4d58192e4de1fe8026de7c326.s3tc.ctex", "res://.godot/imported/brute_denim.jpg-fc2a97d4d58192e4de1fe8026de7c326.etc2.ctex"]
 
 [params]
 
