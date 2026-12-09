@@ -68,13 +68,14 @@ func run() -> void:
 	await physics_frame
 	var view: Node3D = enemy.parts.get_meta("infected_visual")
 	var rig: Skeleton3D = view.skeleton
-	var bone := rig.find_bone("mixamorig_Head")
+	var bone := rig.find_bone("J_Bip_C_Head")
 	assert(bone>=0)
 	var pose := rig.global_transform*rig.get_bone_global_pose(bone)
 	var head := pose.origin+pose.basis.y.normalized()*.09
 	game.camera.look_at(head,Vector3.UP)
 	await physics_frame
-	assert(aim_hit().get("collider")==enemy,"Head case must hit the actual infected rig")
+	var head_hit := aim_hit()
+	assert(head_hit.get("collider")==enemy and head_hit.get("headshot",false),"A shot at the student's animated head must count as a headshot")
 	assert(not Flamer.can_hit(game,eye,-game.camera.global_basis.z,enemy),"Close head ray must be outside the flame's chest cone")
 	hp = enemy.hp
 	fuel = game.ammo[2]

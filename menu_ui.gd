@@ -29,6 +29,7 @@ var cached_state := ""
 var cached_level := -1
 var cached_device := false
 var settings_page := "Video"
+var show_keyboard_layout := false
 var calibration: SubViewportContainer
 var sliders: Dictionary = {}
 const SETTINGS_ROWS := {
@@ -167,9 +168,13 @@ func build_controls(preferred: int = 0) -> void:
 				room_buttons[map] = card
 				room_changed(map)
 			add_action("BACK TO MAIN MENU","back",Vector2(96,608),18)
+			items[-1].size.x = 215
 			if not OS.has_feature("web"):
-				add_action("HOST THE FIELD","host",Vector2(504,608),18)
-				add_action("JOIN FIELD HOST","join",Vector2(908,608),18)
+				add_action("SPLIT-SCREEN FIELD","split_field",Vector2(383,608),18)
+				items[-1].size.x = 218
+				add_action("HOST THE FIELD","host",Vector2(664,608),18)
+				items[-1].size.x = 194
+				add_action("JOIN FIELD HOST","join",Vector2(933,608),18)
 				items[-1].size.x = 260
 		"pause":
 			var disconnected: bool = is_coop() and not game.joined
@@ -222,6 +227,7 @@ func build_controls(preferred: int = 0) -> void:
 		"controls":
 			if game.controls_from!="settings": add_action("CONTROLLER SETTINGS","settings",Vector2(100,555),22)
 			add_action("BACK","back",Vector2(100,610),22)
+			add_action("XBOX CONTROLLER" if show_keyboard_layout else "KEYBOARD AND MOUSE","switch_layout",Vector2(856,555),20)
 		"join","friends":
 			url = make_edit(Vector2(100,285),Vector2(660,48),saved_url,"Host address")
 			url.text_submitted.connect(func(_value: String): submit_join())
@@ -306,6 +312,11 @@ func choose_map(index: int) -> void:
 
 func activate(action: String) -> void:
 	if not is_instance_valid(game) or not is_inside_tree(): return
+	if action == "switch_layout":
+		show_keyboard_layout = not show_keyboard_layout
+		build_controls(focus_index)
+		queue_redraw()
+		return
 	if action == "join_submit":
 		submit_join()
 		return
@@ -674,13 +685,15 @@ func draw_controls() -> void:
 	draw_rect(Rect2(Vector2.ZERO,DESIGN),Color(.006,.013,.018,.58))
 	spaced(Vector2(101,85),"THE FIELD" if game.selected_level == 1 else "THE WARDS",13,MUTED,3)
 	text_at(Vector2(97,143),"CONTROLS",46,INK)
-	spaced(Vector2(101,182),"XBOX CONTROLLER" if game.controller_active else "KEYBOARD AND MOUSE",13,AMBER,3)
-	var hints: Dictionary = game.controls()
+	spaced(Vector2(101,182),"KEYBOARD AND MOUSE" if show_keyboard_layout else "XBOX CONTROLLER",13,AMBER,3)
+	if not show_keyboard_layout:
+		preload("res://controller_diagram.gd").draw(self)
+		return
+	var hints: Dictionary = preload("res://control_hints.gd").for_device(false)
 	var sections := [["MOVEMENT / AIM",hints.move],["ACTIONS",hints.actions],["EQUIPMENT",hints.extra],["OTHER",hints.more]]
 	for i in sections.size():
 		spaced(Vector2(101,243+i*75),sections[i][0],12,MUTED,2)
 		text_at(Vector2(101,272+i*75),sections[i][1],20,INK)
-	text_at(Vector2(101,538),"Use the current input device to switch these prompts automatically.",15,MUTED)
 
 func draw_join() -> void:
 	text_at(Vector2(88,131),"BLACKWARD",78,INK,true)

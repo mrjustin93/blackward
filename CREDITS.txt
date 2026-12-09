@@ -12,11 +12,26 @@ Adaptations for BLACKWARD v0.5: material adjustments and clothing colours,
 runtime scaling, bone-attached medical/neural implants and identification,
 animation playback, blending and gameplay integration. The original asset
 copyright notices remain embedded in the GLB source files.
-Night Field adapts Zombie Nurse with a sailor collar, neckerchief and pleated overskirt.
-The field variants also add a hair clip, cloudy eye and crawling animation.
 The samurai adapts Zombie Walker with a cloth robe, sword and custom attack animation.
 
-These assets may be used, modified and redistributed under CC BY 4.0.
+Night Field uses Sendagaya Shibu, Sendagaya Shino and Darkness Shibu by pixiv /
+VRoid Project (CC0) for its standing and crawling infected students.
+Adaptations include weathered uniform and skin textures, cloudy irises,
+consolidated materials and an animated game mesh. The retargeted Zombie Nurse
+motion clips are by vinish.dev, CC BY 4.0, as credited above.
+https://vroid.pixiv.help/hc/en-us/articles/360012381793
+https://vroid.pixiv.help/hc/en-us/articles/360013482714
+
+The three Welcome School Uniform 2019 variants are by VRoid Project.
+BLACKWARD adapts Vita, Sendagaya Shino and Sendagaya Shibu with infected
+textures and retargeted Zombie Nurse motion by vinish.dev (CC BY 4.0).
+Their individual VRoid Hub terms allow alterations, violent depictions,
+commercial use and redistribution. Original models and terms:
+https://hub.vroid.com/en/characters/6193066630030526355/models/537531113514541613
+https://hub.vroid.com/en/characters/5860098757548846785/models/648876553405728395
+https://hub.vroid.com/en/characters/675572020956181239/models/7175071267176594918
+
+The vinish.dev models and motion clips may be used, modified and redistributed under CC BY 4.0.
 Preserve attribution and identify modifications when redistributing them.
 No endorsement by the original creator is implied.
 

@@ -101,7 +101,7 @@ func run() -> void:
 	var crawler = game.enemies[field.OUTBOUND.size()-1]
 	var rig = crawler.parts.get_meta("infected_visual")
 	assert(rig.animator.current_animation=="field/Crawl")
-	var hip := int(rig.skeleton.find_bone("mixamorig_Hips"))
+	var hip := int(rig.skeleton.find_bone("J_Bip_C_Hips"))
 	assert(rig.skeleton.get_bone_global_pose(hip).origin.y<.60)
 	var drops: int = game.pickups.size()
 	for enemy in game.enemies: enemy.damage(1200.0)

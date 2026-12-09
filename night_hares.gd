@@ -2,6 +2,7 @@ extends Node3D
 ## Nearby hares stalk and bite, with occasional committed leaps. Story animals
 ## keep their first crossing; the rest defend a small area around their burrows.
 const HARE := preload("res://assets/night_field/reed_hare.glb")
+const ScopeTarget := preload("res://scope_target.gd")
 const SITES := [
 	Vector2(-6.65,21.6),Vector2(-2.4,19.0),Vector2(-13.15,13.3),
 	Vector2(2.1,26.3),Vector2(-14.2,9.4),Vector2(-17.2,19.3),Vector2(-10.5,31.2),
@@ -34,7 +35,7 @@ class Hitbox extends StaticBody3D:
 
 class Resident:
 	var identity := -1
-	var body: Node3D
+	var body: ScopeTarget
 	var player: AnimationPlayer
 	var home: Vector2
 	var point: Vector2
@@ -128,7 +129,9 @@ func build(terrain: Node3D,owner_game: Node3D) -> void:
 	for i in sites.size():
 		var hare := Resident.new()
 		hare.identity = i
-		hare.body = HARE.instantiate()
+		var model := HARE.instantiate()
+		model.set_script(ScopeTarget)
+		hare.body = model as ScopeTarget
 		add_child(hare.body)
 		for mesh: MeshInstance3D in hare.body.find_children("*","MeshInstance3D",true,false):
 			for surface in mesh.mesh.get_surface_count():
@@ -220,6 +223,8 @@ func apply_dead_visuals(hare: Resident) -> void:
 	hare.player.active = false
 	if hare.dead_visuals_applied: return
 	hare.dead_visuals_applied = true
+	# Restore the live materials before saving the eyes for a later revive.
+	hare.body.set_scope_highlight(hare.body.scope_views, false)
 	for eye in hare.eyes: eye.hide()
 	for mesh: MeshInstance3D in hare.body.find_children("*","MeshInstance3D",true,false):
 		for surface in mesh.mesh.get_surface_count():

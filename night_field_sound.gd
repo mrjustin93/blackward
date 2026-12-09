@@ -7,13 +7,19 @@ var bell := AudioStreamPlayer3D.new()
 var signal_received := AudioStreamPlayer3D.new()
 var contactor := AudioStreamPlayer3D.new()
 var mains := AudioStreamPlayer3D.new()
-var scrape := AudioStreamPlayer3D.new()
+const ZombieSteps := preload("res://field_zombie_steps.gd")
+var steps: ZombieSteps
+var field: Node3D
 var chain := AudioStreamPlayer3D.new()
 var after_rush := 0.0
 var bell_delay := -1.0
 
-func build(chapel: Vector3, breaker: Vector3) -> void:
-	for player in [air,rush,bell,signal_received,contactor,mains,scrape,chain]: player.bus = "Effects"
+func build(owner_field: Node3D,chapel: Vector3, breaker: Vector3) -> void:
+	field = owner_field
+	if not field.game.get("dedicated"):
+		steps = ZombieSteps.new()
+		add_child(steps)
+	for player in [air,rush,bell,signal_received,contactor,mains,chain]: player.bus = "Effects"
 	music.bus = "Music"
 	music.stream = preload("res://audio/night_field/shadow-temple.ogg")
 	music.volume_db = -18
@@ -23,16 +29,13 @@ func build(chapel: Vector3, breaker: Vector3) -> void:
 	air.volume_db = -15
 	add_child(air)
 	air.play()
-	for source in [bell,contactor,rush,mains,signal_received,scrape,chain]:
+	for source in [bell,contactor,rush,mains,signal_received,chain]:
 		add_child(source)
 		source.max_distance = 70
 	bell.stream = preload("res://audio/night_field/belfry.wav")
-	scrape.stream = preload("res://audio/night_field/hand-scrape.wav")
 	chain.stream = preload("res://audio/night_field/gate-chain.wav")
 	chain.unit_size = 3
 	chain.volume_db = -10
-	scrape.volume_db = -9
-	scrape.unit_size = 4
 	bell.position = chapel+Vector3(0,8.1,4.05)
 	bell.volume_db = -7
 	bell.unit_size = 11
@@ -53,6 +56,7 @@ func build(chapel: Vector3, breaker: Vector3) -> void:
 	signal_received.pitch_scale = .84
 
 func update(dt: float, indoors: bool) -> void:
+	if steps: steps.update(dt,field)
 	if bell_delay>=0:
 		bell_delay -= dt
 		if bell_delay<0: bell.play()
@@ -65,10 +69,6 @@ func switch_on() -> void:
 	contactor.play()
 	mains.play()
 	bell_delay = 1.2
-
-func hand_scrape(at: Vector3) -> void:
-	scrape.position = at
-	scrape.play()
 
 func gate_rattle(at: Vector3) -> void:
 	chain.position = at
@@ -87,9 +87,10 @@ func extract(_relay: Vector3) -> void:
 	air.volume_db = -23
 
 func set_suspended(value: bool) -> void:
-	for player in [music,air,bell,mains,contactor,rush,signal_received,scrape,chain]:
+	if steps: steps.set_suspended(value)
+	for player in [music,air,bell,mains,contactor,rush,signal_received,chain]:
 		player.stream_paused = value
 
 func _exit_tree() -> void:
-	for player in [music,air,bell,mains,contactor,rush,signal_received,scrape,chain]:
+	for player in [music,air,bell,mains,contactor,rush,signal_received,chain]:
 		player.stop()

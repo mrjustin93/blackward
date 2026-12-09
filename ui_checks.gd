@@ -67,6 +67,8 @@ func run() -> void:
 	if not OS.has_feature("web"):
 		await key(KEY_DOWN)
 		await key(KEY_RIGHT)
+		assert(game.menu_ui.items[game.menu_ui.focus_index].get_meta("action")=="split_field")
+		await key(KEY_RIGHT)
 		assert(game.menu_ui.items[game.menu_ui.focus_index].get_meta("action")=="host")
 		await key(KEY_RIGHT)
 		await key(KEY_ENTER)

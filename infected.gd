@@ -8,6 +8,7 @@ var burn_effect: CPUParticles3D
 var speed := 3.5
 var ward := 0
 var kind := 0
+var student_style := -1
 var cooldown := 0.0
 var age := 0.0
 var active := false
@@ -205,7 +206,7 @@ func damage(amount: float) -> void:
 		collision_mask = 0
 		game.kills += 1
 		game.play_sound("death", -15)
-		visual.die()
+		visual.die(game.enemies.find(self) if game.field_mode else 0)
 		if not game.field_mode: game.add_stain(global_position+Vector3(0,0.02,0),0.7 if kind != 3 else 1.2)
 		var supply := "ammo" if game.kills % 3 != 0 else "health"
 		if game.field_mode and game.kills%5==0: supply = "battery"

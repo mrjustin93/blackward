@@ -123,14 +123,28 @@ func run() -> void:
 	var target: CharacterBody3D = host.enemies.back()
 	target.active = false
 	for i in 100:
-		var aim: Vector3 = target.position+Vector3.UP*1.15-(member.body.position+Vector3.UP*1.65)
+		var view = target.parts.get_meta("infected_visual")
+		var pose: Transform3D = view.skeleton.global_transform*view.skeleton.get_bone_global_pose(view.head_bone)
+		var aim: Vector3 = pose.origin+pose.basis.y.normalized()*.09-(member.body.position+Vector3.UP*1.65)
 		guest.controls_from_guest.rpc_id(1,Vector2.ZERO,atan2(-aim.x,-aim.z),atan2(aim.y,Vector2(aim.x,aim.z).length()),1,true,false)
 		await physics_frame
 		if target.dead and games[2].kills==1: break
-	if not target.dead or not games[2].enemies.back().dead:
+	if not target.dead or target.hp!=-5 or games[2].headshots!=2 or not games[2].enemies.back().dead:
 		printerr("FAIL: shared combat ",target.hp)
 		quit(1)
 		return
+	var fall: String = target.visual.current_clip
+	for client in [guest,games[2]]:
+		for index in host.enemies.size():
+			if host.enemies[index].student_style!=client.enemies[index].student_style:
+				printerr("FAIL: student appearance must match the host")
+				quit(1)
+				return
+		var corpse = client.enemies.back().parts.get_meta("infected_visual")
+		if not fall.begins_with("falls/") or corpse.current_clip!=fall:
+			printerr("FAIL: clients must see the same Field death pose as the host")
+			quit(1)
+			return
 	host.hurt_target(member.body,110)
 	host.player.position = member.body.position+Vector3.RIGHT*.97
 	for i in 50: await physics_frame

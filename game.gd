@@ -12,6 +12,7 @@ const Level = preload("res://level.gd")
 const Visuals = preload("res://visuals.gd")
 const Field = preload("res://night_field.gd")
 const Flamer = preload("res://field_flamer.gd")
+const HEADSHOT_MULTIPLIER := 2
 const Mobile = preload("res://mobile_platform.gd")
 const TouchControls = preload("res://touch_controls.gd")
 var touch_controls: Control
@@ -30,6 +31,7 @@ var player: CharacterBody3D
 var player_collider: CollisionShape3D
 var crouched := false
 var ads_blend := 0.0
+var rifle_optic: Visuals.RifleOptic
 var ability_index := 0
 var ability_names := ["DASH","NEURAL PULSE","FIELD PATCH"]
 var ability_cd := 0.0
@@ -142,6 +144,9 @@ func _ready() -> void:
 	camera.attributes.exposure_multiplier = preferences.brightness/100.0
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	rifle_optic = Visuals.RifleOptic.new()
+	layer.add_child(rifle_optic)
+	rifle_optic.setup(camera,gun_models[1],self)
 	hud = Control.new()
 	hud.set_script(Hud)
 	hud.game = self
@@ -497,23 +502,28 @@ func build_world() -> void:
 	level.build()
 
 
-func spawn_enemy(ward: int, pos: Vector3, kind: int) -> void:
+func spawn_enemy(ward: int, pos: Vector3, kind: int,student_style := -1) -> void:
 	if field_mode and level.reserve.has(kind) and not level.reserve[kind].is_empty():
-		var ready: CharacterBody3D = level.reserve[kind].pop_back()
-		ready.ward = ward
-		ready.position = pos
-		ready.set_meta("spawn_point",pos)
-		ready.collision_layer = 2
-		ready.collision_mask = 5
-		ready.visible = ward==current_ward
-		ready.set_physics_process(true)
-		enemies.append(ready)
-		return
+		var pool: Array = level.reserve[kind]
+		var index := pool.size()-1 if student_style<0 else pool.find_custom(func(e): return e.student_style==student_style)
+		if index>=0:
+			var ready: CharacterBody3D = pool.pop_at(index)
+			ready.ward = ward
+			ready.position = pos
+			ready.set_meta("spawn_point",pos)
+			ready.collision_layer = 2
+			ready.collision_mask = 5
+			ready.visible = ward==current_ward
+			ready.set_physics_process(true)
+			enemies.append(ready)
+			return
 	var e := CharacterBody3D.new()
 	e.set_script(Enemy)
 	e.game = self
 	e.ward = ward
 	e.kind = kind
+	if field_mode and kind!=3:
+		e.student_style = (enemies.size() if student_style<0 else student_style)%Visuals.ActorVisual.STUDENT_MODELS.size()
 	e.hp = [95.0,60.0,170.0,900.0][kind]
 	e.speed = [3.8,6.5,2.9,4.2][kind]
 	e.collision_layer = 2
@@ -1023,6 +1033,10 @@ func ui_action(action: String, value = 0) -> void:
 			else: begin_run()
 		"quit": get_tree().quit()
 		"multiplayer": state = "multiplayer"
+		"split_field":
+			menu_ui.rooms.set_active(false)
+			get_tree().change_scene_to_file("res://split_field.tscn")
+			return
 		"reconnect_room":
 			if is_shared_session(): call("reconnect_room")
 		"host": ui_start_friends(true)
@@ -1189,7 +1203,8 @@ func _physics_process(dt: float) -> void:
 	var eye := 0.96 if crouched else 1.65
 	var bob := sin(age*14)*0.025*input.length()*(1.0-ads_blend)*float(player.is_on_floor())
 	camera.position.y = lerpf(camera.position.y,eye+bob,minf(1.0,dt*15))
-	camera.fov = lerpf(camera.fov,98 if dash_time > 0 else lerpf(88,74 if weapon == 0 else 68,ads_blend),dt*10)
+	var aim_fov := Visuals.RifleOptic.AIM_FOV if weapon == 1 else (74. if weapon == 0 else 68.)
+	camera.fov = lerpf(camera.fov,98 if dash_time > 0 else lerpf(88,aim_fov,ads_blend),dt*10)
 	animate_weapon(dt,input)
 	muzzle.light_energy = maxf(0,muzzle.light_energy-dt*90)
 	if fire_held():
@@ -1257,15 +1272,21 @@ func shoot() -> void:
 		var q := PhysicsRayQueryParameters3D.create(origin,origin+dir*65,11,[player.get_rid()])
 		var hit := bullet_hit(q)
 		if hit:
-			if hit.collider.has_method("damage"):
-				hit_head = hit_head or hit.get("headshot",false)
-				hit.collider.damage(19 if weapon == 0 else 25)
+			if apply_bullet_hit(hit,weapon): hit_head = true
 			var spark := sphere(world,hit.position,Vector3.ONE*0.07,materials.red if hit.collider.has_method("damage") else materials.amber)
 			var tween := create_tween()
 			tween.tween_property(spark,"scale",Vector3.ZERO,0.13)
 			tween.tween_callback(spark.queue_free)
 	if hit_head: headshots += 1
 	weapon = loaded_slot(weapon,ammo)
+
+func apply_bullet_hit(hit: Dictionary,slot: int) -> bool:
+	var target: Object = hit.get("collider")
+	if target==null or not target.has_method("damage"): return false
+	var headshot: bool = hit.get("headshot",false)
+	var damage := 19 if slot==0 else 25
+	target.damage(damage*HEADSHOT_MULTIPLIER if headshot else damage)
+	return headshot
 
 func bullet_hit(query: PhysicsRayQueryParameters3D) -> Dictionary:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
@@ -1281,7 +1302,7 @@ func bullet_hit(query: PhysicsRayQueryParameters3D) -> Dictionary:
 		if along < -3. or along > limit+3. or (delta-direction*along).length_squared()>9.: continue
 		var view: Node3D = enemy.parts.get_meta("infected_visual")
 		var rig: Skeleton3D = view.skeleton
-		var bone := rig.find_bone("mixamorig_Head")
+		var bone: int = view.head_bone
 		if bone<0: continue
 		var pose := rig.global_transform*rig.get_bone_global_pose(bone)
 		var center := pose.origin+pose.basis.y.normalized()*(.12 if enemy.kind==3 else .09)
@@ -1603,6 +1624,7 @@ func animate_weapon(dt: float, input: Vector2) -> void:
 			flash.rotation.z = age*37
 	var hip := Vector3(0.24+sin(age*7)*0.006*input.length(),-0.27+sin(age*14)*0.005*input.length(),-0.48)
 	var sight := Vector3(0,-0.143*0.72 if weapon == 0 else -0.217*0.72,-0.42)
+	if weapon == 1: sight = Visuals.RifleOptic.AIM_POSITION
 	gun.position = hip.lerp(sight,ads_blend)+Vector3(0,-weapon_change*0.20-throw_time*0.3,recoil*lerpf(0.095,0.025,ads_blend))
 	gun.rotation = Vector3(recoil*lerpf(0.12,0.025,ads_blend)-weapon_change*0.15,0,-input.x*0.012*(1.0-ads_blend))
 

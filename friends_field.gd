@@ -136,6 +136,9 @@ func peer_left(id: int) -> void:
 func show_team() -> void:
 	network_label.text = "Team %d / %d   ·   F8 to copy host address" % [1+teammates.size(),TEAM_SIZE]
 
+func team_capacity() -> int:
+	return TEAM_SIZE
+
 func make_avatar(id: int,solid: bool) -> CharacterBody3D:
 	var body := CharacterBody3D.new()
 	world.add_child(body)
@@ -217,7 +220,7 @@ func _physics_process(dt: float) -> void:
 		if health>0 or state!="run": super(dt)
 		else: advance_level(dt)
 		snapshot_time -= dt
-		if snapshot_time<=0 and not teammates.is_empty():
+		if wire!=null and snapshot_time<=0 and not teammates.is_empty():
 			snapshot_time = .08
 			broadcast_world()
 	else:
@@ -310,14 +313,13 @@ func teammate_shot(member: Dictionary) -> void:
 	for offset: Vector2 in spread:
 		var ray := PhysicsRayQueryParameters3D.create(eye,eye+aim*Vector3(offset.x,offset.y,-1).normalized()*65,11,[body.get_rid()])
 		var hit := bullet_hit(ray)
-		if hit and hit.collider.has_method("damage"):
-			hit_head = hit_head or hit.get("headshot",false)
-			hit.collider.damage(19 if slot==0 else 25)
+		if apply_bullet_hit(hit,slot): hit_head = true
 	if hit_head: headshots += 1
 	var shooter: int = avatars.find_key(body)
 	teammate_flash(shooter,slot)
-	for id: int in teammates:
-		if id!=shooter: teammate_flash.rpc_id(id,shooter,slot)
+	if wire!=null:
+		for id: int in teammates:
+			if id!=shooter: teammate_flash.rpc_id(id,shooter,slot)
 
 @rpc("authority","call_remote","unreliable_ordered")
 func teammate_flash(shooter: int,slot: int) -> void:
@@ -363,7 +365,7 @@ func shoot() -> void:
 		var fired_slot := weapon
 		var previous: int = ammo[fired_slot]
 		super()
-		if ammo[fired_slot]<previous:
+		if wire!=null and ammo[fired_slot]<previous:
 			for id: int in teammates: teammate_flash.rpc_id(id,1,fired_slot)
 	elif ammo[weapon]<=0:
 		weapon = loaded_slot(weapon,ammo)
@@ -399,7 +401,9 @@ func throw_grenade() -> RigidBody3D:
 
 @rpc("any_peer","call_remote","reliable")
 func guest_equipment(throwing: bool,index: int) -> void:
-	var id := multiplayer.get_remote_sender_id()
+	use_member_equipment(multiplayer.get_remote_sender_id(),throwing,index)
+
+func use_member_equipment(id: int,throwing: bool,index: int) -> void:
 	if not hosting or state!="run" or not teammates.has(id) or index<0 or index>2: return
 	var m: Dictionary = teammates[id]
 	if m.hp<=0: return
@@ -426,7 +430,7 @@ func guest_equipment(throwing: bool,index: int) -> void:
 
 func detonate_grenade(pos: Vector3,kind: int) -> void:
 	super(pos,kind)
-	if hosting:
+	if hosting and wire!=null:
 		for id: int in teammates: blast_seen.rpc_id(id,pos,kind)
 
 @rpc("authority","call_remote","reliable")
@@ -438,7 +442,7 @@ func blast_seen(pos: Vector3,kind: int) -> void:
 		radial_effect(pos,[5.2,5.5,3.3][kind],[materials.amber,materials.cyan,materials.red][kind])
 
 func _input(event: InputEvent) -> void:
-	if hosting and joined and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_F8:
+	if hosting and wire!=null and joined and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_F8:
 		var endpoint := OS.get_environment("BLACKWARD_TEAM_URL").strip_edges()
 		DisplayServer.clipboard_set(PUBLIC_TEAM_URL if endpoint.is_empty() else endpoint)
 		network_label.text = "Host address copied"
@@ -458,7 +462,9 @@ func _input(event: InputEvent) -> void:
 
 @rpc("any_peer","call_remote","reliable")
 func guest_breaker() -> void:
-	var id := multiplayer.get_remote_sender_id()
+	use_member_breaker(multiplayer.get_remote_sender_id())
+
+func use_member_breaker(id: int) -> void:
 	if not hosting or not teammates.has(id) or state!="run" or teammates[id].hp<=0: return
 	var spot: Vector3 = teammates[id].body.position
 	if not level.can_use_breaker_at(spot): return
@@ -505,7 +511,8 @@ func restart_run() -> void:
 	var inventory := team_checkpoint.duplicate(true)
 	var ids := teammates.keys()
 	generation += 1
-	for id: int in ids: new_round.rpc_id(id,generation)
+	if wire!=null:
+		for id: int in ids: new_round.rpc_id(id,generation)
 	reset_world()
 	if not saved.is_empty():
 		level.restore_checkpoint(saved)
@@ -588,7 +595,7 @@ func broadcast_world() -> void:
 		var m: Dictionary = teammates[id]
 		people[id] = [m.body.position,m.body.rotation.y,m.hp,m.pitch,m.light,m.battery]
 	var mobs := []
-	for e in enemies: mobs.append([e.kind,e.position,e.rotation.y,e.dead,e.velocity.length(),e.swing_time,e.active,e.hp,e.burn_left>0])
+	for e in enemies: mobs.append([e.kind,e.position,e.rotation.y,e.dead,e.velocity.length(),e.swing_time,e.active,e.hp,e.burn_left>0,e.student_style])
 	var rabbits := []
 	for h in level.hares.residents: rabbits.append([h.body.transform,h.dead,h.player.current_animation])
 	var supplies := []
@@ -656,7 +663,7 @@ func world_frame(people: Dictionary,mobs: Array,rabbits: Array,supplies: Array,s
 	for i in mobs.size():
 		var row: Array = mobs[i]
 		if i>=enemies.size():
-			spawn_enemy(0,row[1],row[0])
+			spawn_enemy(0,row[1],row[0],row[9] if row.size()>9 else -1)
 			enemies.back().set_physics_process(false)
 			if row[0]==1: level.crawlers.append(enemies.back())
 		var enemy: CharacterBody3D = enemies[i]
@@ -675,7 +682,7 @@ func world_frame(people: Dictionary,mobs: Array,rabbits: Array,supplies: Array,s
 			if not enemy.dead:
 				enemy.dead = true
 				enemy.collision_layer = 0
-				view.die()
+				view.die(i)
 		elif row[5]>=0:
 			view.play_clip("field/Sword",1)
 			view.animator.seek(row[5],true)

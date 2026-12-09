@@ -35,3 +35,22 @@ anti_aliasing/quality/msaa_3d.web=0
 environment/defaults/default_clear_color=Color(0.005, 0.008, 0.012, 1)
 anti_aliasing/quality/use_taa=true
 anti_aliasing/quality/use_taa.web=false
+
+[shader_globals]
+
+rifle_window_p1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+rifle_window_p2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+rifle_passive_p1={
+"type": "bool",
+"value": false
+}
+rifle_passive_p2={
+"type": "bool",
+"value": false
+}

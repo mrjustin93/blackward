@@ -61,10 +61,12 @@ func run() -> void:
 	assert(absf(sight_point.x) < 0.01 and absf(sight_point.y) < 0.01,"Shotgun irons must align to the camera")
 	await tap(JOY_BUTTON_DPAD_DOWN)
 	await create_timer(0.32).timeout
-	sight_point = game.camera.to_local(game.gun.to_global(Vector3(0,0.217,-0.035)))
-	assert(game.weapon == 1 and absf(sight_point.x) < 0.01 and absf(sight_point.y) < 0.01,"D-down rifle reflex ADS alignment")
+	sight_point = game.camera.to_local(game.gun.to_global(game.Visuals.RifleOptic.CENTER))
+	assert(game.weapon == 1 and absf(sight_point.x) < 0.01 and absf(sight_point.y) < 0.01,"D-down rifle optic alignment")
+	assert(game.rifle_optic.visible and game.rifle_optic.material.get_shader_parameter("night_vision"),"Aiming the rifle enables its low-light optic")
 	await tap(JOY_BUTTON_DPAD_UP)
 	assert(game.weapon == 0,"D-up shotgun")
+	assert(not game.rifle_optic.visible,"Switching to shotgun disengages the rifle optic")
 	await tap(JOY_BUTTON_B)
 	assert(game.crouched and is_equal_approx(game.player_collider.shape.height,1.1),"B must crouch, not dash")
 	await tap(JOY_BUTTON_B)
@@ -187,7 +189,12 @@ func verify_controller_ui(mode: String) -> void:
 	await process_frame
 	await process_frame
 	var strings: Array[String] = game.hud.visible_strings if mode == "run" else game.menu_ui.visible_strings
-	var text := "\n".join(strings)
+	# The controller diagram also offers a button to open the other layout.
+	# Its label describes a menu action, not an instruction to use a mouse.
+	var checked_strings := strings.duplicate()
+	if mode=="controls" and not game.menu_ui.show_keyboard_layout:
+		checked_strings.erase("KEYBOARD AND MOUSE")
+	var text := "\n".join(checked_strings)
 	assert(not text.is_empty(),"Actual active UI must contain text for "+mode)
 	for forbidden in ["WASD","MOUSE","LMB","RMB","SHIFT","ENTER","ESC ]","F11","ARROW","[ R ]","[ C ]","[ F ]","KEYBOARD"]:
 		assert(not forbidden in text,"Keyboard hint leaked into controller UI (%s): %s" % [mode,forbidden])

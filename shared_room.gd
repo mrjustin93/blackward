@@ -739,9 +739,7 @@ func teammate_shot(member: Dictionary) -> void:
 	for offset: Vector2 in spread:
 		var ray := PhysicsRayQueryParameters3D.create(eye,eye+aim*Vector3(offset.x,offset.y,-1).normalized()*65,11,[body.get_rid()])
 		var hit := bullet_hit(ray)
-		if hit and hit.collider.has_method("damage"):
-			hit_head = hit_head or hit.get("headshot",false)
-			hit.collider.damage(19 if slot==0 else 25)
+		if apply_bullet_hit(hit,slot): hit_head = true
 	if hit_head: headshots += 1
 	var shooter: int = int(avatars.find_key(body))
 	teammate_flash(shooter,slot)
@@ -851,7 +849,7 @@ func broadcast_world() -> void:
 		people[id] = [m.body.position,m.body.rotation.y,m.hp,m.pitch,m.light,m.battery,m.weapon]
 	var mobs := []
 	for e in enemies:
-		mobs.append([e.kind,e.position,e.rotation.y,e.dead,e.velocity.length(),e.swing_time,e.active,e.hp,e.burn_left>0,e.ward,e.visible])
+		mobs.append([e.kind,e.position,e.rotation.y,e.dead,e.velocity.length(),e.swing_time,e.active,e.hp,e.burn_left>0,e.ward,e.visible,e.student_style])
 	var rabbits := []
 	var field := {}
 	if field_mode:
@@ -943,7 +941,7 @@ func world_frame(frame: Dictionary) -> void:
 	for i in remote_mobs.size():
 		var row: Array = remote_mobs[i]
 		if i>=enemies.size():
-			spawn_enemy(row[9],row[1],row[0])
+			spawn_enemy(row[9],row[1],row[0],row[11] if row.size()>11 else -1)
 			enemies.back().set_physics_process(false)
 			if field_mode and row[0]==1: level.crawlers.append(enemies.back())
 		var enemy: CharacterBody3D = enemies[i]
@@ -962,7 +960,7 @@ func world_frame(frame: Dictionary) -> void:
 		if row[3] and not enemy.dead:
 			enemy.dead = true
 			enemy.collision_layer = 0
-			view.die()
+			view.die(i)
 		elif field_mode and row[5]>=0:
 			view.play_clip("field/Sword",1)
 			view.animator.seek(row[5],true)

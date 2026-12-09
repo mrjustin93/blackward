@@ -1,5 +1,13 @@
 # Night Field with friends
 
+## Two players on one PC
+
+Connect an Xbox controller and choose **Multiplayer → Split-Screen Field** in the desktop game. Player one uses the keyboard and mouse or a second controller. Player two uses the first controller. Each player has their own aim, health, ammunition and flashlight. Either player can pause, revive their teammate or operate the church breaker.
+
+The views stack on a standard screen and sit side by side on ultrawide displays. Open **Controls** for the Xbox button diagram.
+
+## Online co-op
+
 One Windows player hosts Night Field and up to two friends join the same team. Each person runs the same game build on their own PC. The host simulates enemies, damage, pickups, power, the samurai and extraction.
 
 ## Play

@@ -13,6 +13,7 @@ static func xz(p: Vector3) -> Vector2:
 	return Vector2(p.x,p.z)
 
 static func field_texture(game: Node3D) -> Texture2D:
+	if game.preferences.field_daylight: return FIELD_PLAN
 	if game.has_meta("hud_field_plan"): return game.get_meta("hud_field_plan")
 	var image := FIELD_PLAN.get_image()
 	if image.is_compressed(): image.decompress()

@@ -41,7 +41,50 @@ func step_enemies(enemies: Array,frames: int) -> void:
 	for frame in frames:
 		field.encounters.update(STEP)
 		for enemy in enemies: enemy._physics_process(STEP)
+		field.sound.update(STEP,false)
 		await physics_frame
+
+func check_step_voices() -> void:
+	var steps = field.sound.steps
+	assert(steps.voices.size()==3)
+	# Isolate real actors above the level so existing pursuers cannot take a slot.
+	var origin := Vector3(0,50,0)
+	game.player.position = origin
+	var walkers := []
+	for i in 5:
+		game.spawn_enemy(0,origin+Vector3.RIGHT*(i+1),int(i==1))
+		var enemy: CharacterBody3D = game.enemies.back()
+		enemy.active = true
+		enemy.set_physics_process(false)
+		walkers.append(enemy)
+	for frame in 6:
+		for e in walkers: e.position.z-=.32
+		field.sound.update(.10,false)
+	for voice in steps.voices:
+		assert(voice.zombie in walkers.slice(0,3) and voice.playing,"Exactly the nearest three movers sound")
+		var clip = steps.SCRAPE if voice.zombie.kind==1 else steps.GRASS
+		assert(voice.stream==clip and voice.global_position.distance_to(voice.zombie.position)<.2)
+	# The closest stops, another dies. The two farther walkers take the free slots.
+	walkers[2].damage(9999.)
+	for frame in 5:
+		for i in [1,3,4]: walkers[i].position.z-=.32
+		field.sound.update(.10,false)
+	for voice in steps.voices: assert(voice.zombie in [walkers[1],walkers[3],walkers[4]])
+	# A network correction or a fresh spawn must not produce a footfall.
+	game.player.position = field.CHAPEL_ORIGIN+Vector3.UP*50
+	for enemy in walkers: enemy.position+=field.CHAPEL_ORIGIN
+	field.sound.update(.10,true)
+	assert(steps.voices.all(func(v): return v.zombie==null and not v.playing))
+	for frame in 5:
+		walkers[0].position.z-=.23
+		field.sound.update(.10,true)
+	assert(steps.voices.any(func(v): return v.zombie==walkers[0] and v.stream==steps.BOARDS and v.playing))
+	field.sound.set_suspended(true)
+	assert(steps.voices.all(func(v): return v.zombie==null and not v.playing))
+	field.sound.set_suspended(false)
+	field.sound.update(.10,true)
+	assert(steps.voices.all(func(v): return v.zombie==null))
+	print("FIELD AUDIO PASS: three closest movers, grass/boards/scrapes, replacement, pause and teleport")
 
 func obstruction(a: Vector3,b: Vector3) -> StaticBody3D:
 	var body := StaticBody3D.new()
@@ -96,13 +139,18 @@ func run() -> void:
 	await physics_frame
 	field.encounters.update(.1)
 	assert(not tree.active,"Ambusher cannot wake through a solid prop")
+	field.sound.update(.10,false)
+	assert(field.sound.steps.voices.all(func(v): return v.zombie==null))
 	wall.queue_free()
 	await physics_frame
 	field.encounters.update(.01)
 	assert(tree.active and tree.speed>5,"Close visible approach should wake the physical rush")
+	field.sound.update(.10,false)
+	assert(not field.sound.rush.playing and field.sound.steps.voices.all(func(v): return v.zombie==null),"Waking in the trees is silent until actual movement")
 	var before: Vector3 = tree.position
 	await step_enemies([tree],20)
 	assert(tree.position.distance_to(before)>.7,"The treeline rush must physically move")
+	assert(field.sound.steps.voices.any(func(v): return v.zombie==tree and v.stream==field.sound.steps.GRASS),"Actual movement in the trees starts footsteps")
 	field.encounters.update(1.3)
 	assert(is_equal_approx(tree.speed,3.8),"The short rush must settle to normal chase speed")
 	for band in [125,76]:
@@ -184,6 +232,7 @@ func run() -> void:
 	assert(game.enemies.size()==restored_count and game.enemies.filter(func(e): return e.kind==3).size()==1)
 	assert(roles("flank").all(func(e): return e.active),"Checkpoint must resume the armed ambush without another spawn")
 	print("ENCOUNTER CHECKPOINT PASS: wave state, roles, inventories and exactly one boss survive retry")
+	check_step_voices()
 	game.queue_free()
 	await process_frame
 	await create_timer(.25).timeout

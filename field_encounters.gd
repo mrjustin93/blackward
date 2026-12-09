@@ -118,7 +118,6 @@ func on_exit() -> void:
 		var data: Dictionary = enemy.get_meta(META)
 		if data.role=="flank":
 			enemy.active = true
-			field.sound.disturb(enemy.position)
 
 func check_treeline(point: Vector3) -> void:
 	var side := "east" if point.x>0 else "west"
@@ -132,7 +131,6 @@ func check_treeline(point: Vector3) -> void:
 	assign(enemy,"tree",{"rush":2.2})
 	enemy.active = true
 	enemy.speed = TREE_RUSH_SPEED
-	field.sound.disturb(enemy.position)
 
 func update(dt: float) -> void:
 	field.advance_routes()
@@ -152,7 +150,6 @@ func update(dt: float) -> void:
 					if get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
 						enemy.active = true
 						data.rush = TREE_RUSH_TIME
-						field.sound.disturb(enemy.position)
 				if enemy.active:
 					data.rush = maxf(0.,float(data.rush)-dt)
 					enemy.speed = tree_speed(enemy.kind,data.rush>0)

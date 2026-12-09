@@ -280,7 +280,10 @@ func run() -> void:
 	assert(living_emission>=2 and emitting_surfaces(hare)>=2)
 	hares.threaten(hare,Vector2(0,42))
 	hares.update(.65,victim)
+	hare.body.set_scope_highlight(1,true)
+	hare.body.set_scope_highlight(2,true)
 	hares.hit_hare(1,hare)
+	assert(hare.body.scope_views==0,"A bunny killed under both scopes loses its outline immediately")
 	assert(hare.dead and hare.hitbox.collision_layer==0 and not hare.player.active)
 	assert(not hare.lunging and hare.windup==0 and hare.bite_time==0)
 	assert(emitting_surfaces(hare)==0 and hare.eyes.all(func(eye): return not eye.visible))
@@ -417,7 +420,7 @@ func loot_resident():
 	# Lightweight death recipient: the loot path is tested through hit_hare,
 	# while the shipped GLB's death appearance is tested separately below.
 	var hare := Hares.Resident.new()
-	hare.body = Node3D.new()
+	hare.body = Hares.ScopeTarget.new()
 	hares.add_child(hare.body)
 	hare.player = AnimationPlayer.new()
 	hare.body.add_child(hare.player)

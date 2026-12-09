@@ -22,6 +22,8 @@ var flashlight_notice := 0.0
 func _process(dt: float) -> void:
 	flashlight_notice = maxf(0,flashlight_notice-dt)
 	if game!=null and is_instance_valid(game.lamp):
+		var aiming: bool = game.weapon==1 and game.health>0 and game.state in ["run","photo","capture"]
+		game.rifle_optic.update_view(game.ads_blend*(1.-game.weapon_change) if aiming else 0., not (game.field_mode and game.preferences.field_daylight), game.lamp.visible)
 		if flashlight_known and flashlight_on!=game.lamp.visible:
 			flashlight_notice = 1.5
 		flashlight_on = game.lamp.visible
@@ -135,7 +137,8 @@ func draw_weapon(_hints: Dictionary) -> void:
 
 func draw_reticle() -> void:
 	var center := canvas_size*.5
-	if game.ads_blend<.55 and game.health>0:
+	var hip_reticle: bool = not game.rifle_optic.visible if game.weapon==1 else game.ads_blend<.55
+	if hip_reticle and game.health>0:
 		for direction in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
 			draw_line(center+direction*6,center+direction*11,Color(INK,.9),1.2,true)
 	if game.hit_confirm>0:
@@ -165,7 +168,7 @@ func draw_team() -> void:
 	var ids: Array = people.keys()
 	ids.sort()
 	var y := canvas_size.y-168-ids.size()*23
-	text_at(Vector2(44,y),"TEAM  %d / 3" % [1+ids.size()],11,MUTED)
+	text_at(Vector2(44,y),"TEAM  %d / %d" % [1+ids.size(),game.team_capacity()],11,MUTED)
 	var slot := 1
 	for id: int in ids:
 		y += 23

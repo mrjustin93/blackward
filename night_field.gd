@@ -54,7 +54,7 @@ func build() -> void:
 	add_child(hares)
 	hares.build(ground,game)
 	add_child(sound)
-	sound.build(CHAPEL_ORIGIN,BREAKER)
+	sound.build(self,CHAPEL_ORIGIN,BREAKER)
 	var outbound_first: int = game.enemies.size()
 	spawn_group(OUTBOUND,true,true)
 	encounters.prepare_outbound(outbound_first)
@@ -102,7 +102,7 @@ func prepare_reserve() -> void:
 	for band: int in SOUTH_BANDS:
 		for i in SOUTH_SITES[band].size():
 			var kind := int(i==SOUTH_SITES[band].size()-1 and band!=43)
-			game.spawn_enemy(0,Vector3.ZERO,kind)
+			game.spawn_enemy(0,Vector3.ZERO,kind,prepared[kind].size())
 			var enemy: CharacterBody3D = game.enemies.pop_back()
 			enemy.hide()
 			enemy.set_physics_process(false)
@@ -295,7 +295,6 @@ func tick(dt: float) -> void:
 			continue
 		elif actor.position.distance_squared_to(sleeper.position)<(110 if sleeper.kind==1 else 230):
 			sleeper.active = true
-			if sleeper.kind==1: sound.hand_scrape(sleeper.position)
 			sleepers.remove_at(index)
 	if powered and not scare_played and actor.position.z>5:
 		scare_played = true
@@ -346,7 +345,7 @@ func tick(dt: float) -> void:
 func save_checkpoint() -> void:
 	var mobs := []
 	for enemy in game.enemies:
-		if not enemy.dead: mobs.append([enemy.kind,enemy.transform,enemy.hp,enemy.active,enemy==watcher,encounters.save_enemy(enemy)])
+		if not enemy.dead: mobs.append([enemy.kind,enemy.transform,enemy.hp,enemy.active,enemy==watcher,encounters.save_enemy(enemy),enemy.student_style])
 	var supplies := []
 	for item in game.pickups:
 		var spot: Vector3 = item.node.position
@@ -400,7 +399,7 @@ func restore_checkpoint(saved: Dictionary) -> void:
 	sleepers.clear()
 	watcher = null
 	for mob: Array in saved.mobs:
-		game.spawn_enemy(0,mob[1].origin,mob[0])
+		game.spawn_enemy(0,mob[1].origin,mob[0],mob[6] if mob.size()>6 else -1)
 		var enemy: CharacterBody3D = game.enemies.back()
 		enemy.transform = mob[1]
 		enemy.hp = mob[2]
