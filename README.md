@@ -23,8 +23,16 @@ exported games, and `.godot` caches are intentionally excluded. All required sou
 models, textures, and audio are included; Git LFS and external asset downloads are not required.
 
 Alternatively, with Godot on your PATH, run `godot --path .` or `godot --editor --path .`.
-On Windows, `Play.cmd`, `Edit-in-Godot.cmd`, and `Build.cmd` accept an optional
-`GODOT_BIN` environment variable pointing to your Godot executable.
+On Windows, open `Play.cmd` to reach the menu for **The Wards** and **The Field**.
+Choose a map, then Play. This is the single launcher for both games; hosting and
+joining are also available through Multiplayer on the same menu.
+
+The launcher runs the current project files. It uses `GODOT_BIN` when set,
+then checks for an adjacent Godot executable, Godot on PATH, and an engine
+bundled in an existing build. It borrows only the engine from a build, so
+older game packs cannot replace your current source. Set `GODOT_BIN` to the
+full path of Godot 4.7.2 Standard if needed. `Edit-in-Godot.cmd` and `Build.cmd`
+remain development tools and accept the same optional `GODOT_BIN` setting.
 
 ### Choose a map
 

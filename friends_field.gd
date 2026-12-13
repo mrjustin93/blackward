@@ -309,14 +309,14 @@ func teammate_shot(member: Dictionary) -> void:
 		member.cooldown = Flamer.INTERVAL
 		Flamer.fire(self,eye,-aim.z,body.get_node("Aim/Flash").global_position,true)
 	var spread := [Vector2.ZERO,Vector2(-.025,0),Vector2(.025,0),Vector2(0,.022),Vector2(0,-.022),Vector2(-.018,.016),Vector2(.018,-.016)] if slot==0 else ([] if slot==2 else [Vector2.ZERO])
-	var hit_head := false
+	var contact: int = BulletContact.MISS
 	for offset: Vector2 in spread:
 		var ray := PhysicsRayQueryParameters3D.create(eye,eye+aim*Vector3(offset.x,offset.y,-1).normalized()*65,11,[body.get_rid()])
 		var hit := bullet_hit(ray)
-		if apply_bullet_hit(hit,slot): hit_head = true
-	if hit_head: headshots += 1
+		contact = maxi(contact,apply_bullet_hit(hit,slot))
 	var shooter: int = avatars.find_key(body)
 	teammate_flash(shooter,slot)
+	finish_bullet_shot(contact,shooter if wire!=null else 0)
 	if wire!=null:
 		for id: int in teammates:
 			if id!=shooter: teammate_flash.rpc_id(id,shooter,slot)

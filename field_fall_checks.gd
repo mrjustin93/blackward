@@ -24,6 +24,10 @@ func fire_at(game: Node3D,point: Vector3,slot: int) -> void:
 	game.shoot()
 
 func check_gunfire(game: Node3D) -> void:
+	var impact_count := [0]
+	game.child_entered_tree.connect(func(child: Node):
+		if child is AudioStreamPlayer and child.stream == game.sounds.bullet_impact:
+			impact_count[0] += 1)
 	game.player.position = Vector3(0,60,0)
 	var spot := Vector3(0,60,-6)
 	for style in game.Visuals.ActorVisual.STUDENT_MODELS.size():
@@ -44,7 +48,9 @@ func check_gunfire(game: Node3D) -> void:
 	await physics_frame
 	var count: int = game.headshots
 	for shot in 4:
+		var previous: int = impact_count[0]
 		fire_at(game,spot+Vector3.UP*.95,1)
+		check(impact_count[0]==previous+1,"A rifle hit plays one impact")
 		check(walker.hp==95-25*(shot+1) and walker.dead==(shot==3),"Four body shots kill a regular walker")
 	check(game.headshots==count,"Body shots must not count as headshots")
 	game.spawn_enemy(0,Vector3(0,60,-2),0)
@@ -52,8 +58,12 @@ func check_gunfire(game: Node3D) -> void:
 	close.set_physics_process(false)
 	close.hp=600
 	await physics_frame
+	var previous: int = impact_count[0]
 	fire_at(game,animated_head(close),0)
 	check(close.hp==600-7*38 and game.headshots==count+1,"Seven close shotgun head pellets each do 38 and count as one headshot")
+	check(impact_count[0]==previous+1,"Seven shotgun pellets play one impact")
+	fire_at(game,game.camera.global_position+Vector3.RIGHT*20,1)
+	check(impact_count[0]==previous+1,"A missed shot plays no impact")
 
 func run() -> void:
 	change_scene_to_file("res://night_field.tscn")

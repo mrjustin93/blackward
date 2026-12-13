@@ -34,14 +34,15 @@ cd /d "%~dp0"
 "%~dp0Godot.exe" --main-pack "%~dp0Blackward.pck"
 '@ | Set-Content -LiteralPath (Join-Path $releaseFolder 'Play.cmd') -Encoding ascii
 @'
-BLACKWARD v0.5.5 / WINDOWS PLAYTEST
+BLACKWARD / WINDOWS PLAYTEST
 
 Extract the entire ZIP, then open Play.cmd. No browser is needed.
 Choose The Wards or The Field on the main menu, then Play.
 Use the mouse, arrow keys + Enter, or Xbox D-pad + A in menus.
 Escape / Start pauses. Controls includes help and controller settings.
 
-This update is single-player. Multiplayer is reserved for a later update.
+The same menu includes Multiplayer for shared rooms, hosting, joining and
+local split-screen Field play. Use Play.cmd for every mode.
 
 The Field now opens with a hare that waits for your first few steps before
 leaping at your face. Some treeline zombies rush when you get close.

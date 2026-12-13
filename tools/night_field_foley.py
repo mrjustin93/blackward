@@ -54,9 +54,20 @@ def wood(t, noise):
     tap = (1-exp(-t*180))*exp(-t*23)
     return tap*(sin(2*pi*87*t)+.48*sin(2*pi*181*t)+.25*noise.uniform(-1, 1))
 
+def bullet_impact(t, noise):
+    # Leave a short gap after the muzzle crack, then a muted thump and fabric slap.
+    t -= .022
+    if t < 0:
+        return 0
+    attack = 1-exp(-t*750)
+    thump = sin(2*pi*(160*t + 2.2*(1-exp(-t*55))))*exp(-t*40)
+    slap = (.34*sin(2*pi*790*t) + .30*noise.uniform(-1, 1))*exp(-t*100)
+    return attack*(thump + slap)
+
 
 if __name__ == "__main__":
     render("gate-chain", .86, chain)
     render("hand-scrape", .85, scrape)
     render("relay-answer", .57, radio)
     render("chapel-step", .40, wood)
+    render("bullet-impact", .17, bullet_impact)

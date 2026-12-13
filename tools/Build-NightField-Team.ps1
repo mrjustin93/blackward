@@ -30,7 +30,7 @@ cd /d "%~dp0"
     @"
 BLACKWARD / NIGHT FIELD TEAM PLAYTEST
 
-Extract the folder and open Play.cmd. Choose Night Field for offline solo play.
+Extract the folder and open Play.cmd. Choose The Wards or The Field, then Play.
 To host, choose Multiplayer, then Host the Field.
 To join, choose Multiplayer, Join Field Host, then Join Game. The Saganweb team
 address is prefilled. Use your host's address if they use a different tunnel.

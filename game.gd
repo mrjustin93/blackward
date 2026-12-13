@@ -13,6 +13,7 @@ const Visuals = preload("res://visuals.gd")
 const Field = preload("res://night_field.gd")
 const Flamer = preload("res://field_flamer.gd")
 const HEADSHOT_MULTIPLIER := 2
+enum BulletContact { MISS, BODY, HEAD }
 const Mobile = preload("res://mobile_platform.gd")
 const TouchControls = preload("res://touch_controls.gd")
 var touch_controls: Control
@@ -131,6 +132,13 @@ func _ready() -> void:
 	make_materials()
 	for key in ["shot","auto","hit","death","scare","door","hum","pickup","breath","slam","blast"]:
 		sounds[key] = load("res://audio/"+key+".wav")
+	if field_mode:
+		sounds["bullet_impact"] = preload("res://audio/night_field/bullet-impact.wav")
+		for key in ["shot","auto","bullet_impact"]:
+			var variations := AudioStreamRandomizer.new()
+			variations.random_pitch = 1.07 if key=="bullet_impact" else 1.035
+			variations.add_stream(0,sounds[key])
+			sounds[key] = variations
 	var cfg := ConfigFile.new()
 	if cfg.load("user://records-v04.cfg") == OK:
 		best = float(cfg.get_value("run","best",0.0))
@@ -1265,28 +1273,40 @@ func shoot() -> void:
 	play_sound("shot" if weapon == 0 else "auto",-13 if weapon == 0 else -19)
 	# Fixed pellet pattern keeps speedrun shots reproducible.
 	var pattern := [Vector2.ZERO,Vector2(-0.025,0),Vector2(0.025,0),Vector2(0,0.022),Vector2(0,-0.022),Vector2(-0.018,0.016),Vector2(0.018,-0.016)] if weapon == 0 else [Vector2.ZERO]
-	var hit_head := false
+	var contact: int = BulletContact.MISS
 	for spread in pattern:
 		var dir: Vector3 = (camera.global_basis*Vector3(spread.x,spread.y,-1)).normalized()
 		var origin := camera.global_position
 		var q := PhysicsRayQueryParameters3D.create(origin,origin+dir*65,11,[player.get_rid()])
 		var hit := bullet_hit(q)
 		if hit:
-			if apply_bullet_hit(hit,weapon): hit_head = true
+			contact = maxi(contact,apply_bullet_hit(hit,weapon))
 			var spark := sphere(world,hit.position,Vector3.ONE*0.07,materials.red if hit.collider.has_method("damage") else materials.amber)
 			var tween := create_tween()
 			tween.tween_property(spark,"scale",Vector3.ZERO,0.13)
 			tween.tween_callback(spark.queue_free)
-	if hit_head: headshots += 1
+	finish_bullet_shot(contact)
 	weapon = loaded_slot(weapon,ammo)
 
-func apply_bullet_hit(hit: Dictionary,slot: int) -> bool:
+func apply_bullet_hit(hit: Dictionary,slot: int) -> int:
 	var target: Object = hit.get("collider")
-	if target==null or not target.has_method("damage"): return false
+	if target==null or not target.has_method("damage"): return BulletContact.MISS
 	var headshot: bool = hit.get("headshot",false)
 	var damage := 19 if slot==0 else 25
 	target.damage(damage*HEADSHOT_MULTIPLIER if headshot else damage)
-	return headshot
+	return BulletContact.HEAD if headshot else BulletContact.BODY
+
+func finish_bullet_shot(contact: int, remote_shooter := 0) -> void:
+	if contact==BulletContact.HEAD: headshots += 1
+	if not field_mode or contact==BulletContact.MISS: return
+	if remote_shooter:
+		play_bullet_impact.rpc_id(remote_shooter)
+	else:
+		play_bullet_impact()
+
+@rpc("authority","call_remote","unreliable")
+func play_bullet_impact() -> void:
+	play_sound("bullet_impact",-19)
 
 func bullet_hit(query: PhysicsRayQueryParameters3D) -> Dictionary:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
