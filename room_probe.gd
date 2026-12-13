@@ -4,6 +4,8 @@ signal completed(info: Dictionary)
 const Room := preload("res://shared_room.gd")
 var scope: Node
 var room: Node3D
+var registered_tree: SceneTree
+var registered_path := NodePath()
 var deadline := 0
 var requested_map := ""
 var finished := false
@@ -14,7 +16,9 @@ func start(url: String,map: String) -> void:
 	requested_map = map
 	scope = Node.new()
 	add_child(scope)
-	get_tree().set_multiplayer(SceneMultiplayer.new(),scope.get_path())
+	registered_tree = get_tree()
+	registered_path = scope.get_path()
+	registered_tree.set_multiplayer(SceneMultiplayer.new(),registered_path)
 	room = Room.new()
 	room.name = "SharedRoom"
 	room.status_probe = true
@@ -38,12 +42,18 @@ func finish(info: Dictionary) -> void:
 func cancel() -> void:
 	set_process(false)
 	deadline = 0
-	if is_instance_valid(scope):
-		# Remove the custom API before deleting its subtree.
-		get_tree().set_multiplayer(null,scope.get_path())
+	# Children may already be detached when a parent closes its menu. Release
+	# the original registration without asking a detached node for its tree/path.
+	var tree := registered_tree
+	var path := registered_path
+	registered_tree = null
+	registered_path = NodePath()
+	if is_instance_valid(tree) and not path.is_empty():
+		tree.set_multiplayer(null,path)
+	if is_instance_valid(scope) and not scope.is_queued_for_deletion():
 		scope.queue_free()
 	scope = null
 	room = null
 
 func _exit_tree() -> void:
-	if is_instance_valid(scope) and is_inside_tree(): get_tree().set_multiplayer(null,scope.get_path())
+	cancel()

@@ -1016,3 +1016,4 @@ func _process(dt: float) -> void:
 func _exit_tree() -> void:
 	if wire!=null: wire.close()
 	if multiplayer!=null and multiplayer.multiplayer_peer==wire: multiplayer.multiplayer_peer = null
+	super()

@@ -1,4 +1,5 @@
 extends SceneTree
+const Friends := preload("res://friends_field.gd")
 ## Launch one copy with --host-friends and two without for a real three-process test.
 func _initialize() -> void:
 	call_deferred("run")
@@ -15,8 +16,11 @@ func run() -> void:
 			break
 	if not host:
 		assert(current_scene.state=="join" and menu.items.size()==3)
-		var port := OS.get_environment("BLACKWARD_TEAM_PORT")
-		menu.url.text = "ws://127.0.0.1:"+("8777" if port.is_empty() else port)
+		var endpoint := OS.get_environment("BLACKWARD_TEAM_URL").strip_edges()
+		if endpoint.is_empty():
+			var port := OS.get_environment("BLACKWARD_TEAM_PORT").strip_edges()
+			endpoint = "ws://127.0.0.1:"+(str(Friends.DEFAULT_PORT) if port.is_empty() else port)
+		menu.url.text = endpoint
 		menu.url.text_submitted.emit(menu.url.text)
 	await scene_changed
 	var g = current_scene
@@ -73,4 +77,5 @@ func run() -> void:
 		print("PASS: guest observed the shared kill")
 	current_scene.queue_free()
 	await process_frame
+	await create_timer(.35).timeout
 	quit()
