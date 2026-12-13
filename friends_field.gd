@@ -1,6 +1,7 @@
 extends "res://game.gd"
 ## Listen-server The Field. Guests send controls; the host owns combat and objectives.
 const TEAM_SIZE := preload("res://coop_session.gd").CAPACITY
+const JoinSpawn := preload("res://join_spawn.gd")
 const VERSION := 1
 const DEFAULT_PORT := 18779
 const PUBLIC_TEAM_URL := "wss://blackward.saganweb.com/team"
@@ -17,6 +18,7 @@ var pickup_layout := []
 var pending_jump := false
 var breaker_operator: CharacterBody3D
 var revive_time := {}
+var local_revive_seconds := 0.0
 var remote_people := {}
 var remote_mobs := []
 var remote_hares := []
@@ -106,10 +108,23 @@ func admit(version: int,_legacy_code: String) -> void:
 
 func add_member(id: int) -> void:
 	var body := make_avatar(id,true)
-	body.position = player.position+Vector3.RIGHT*(1.1 if teammates.is_empty() else -1.1)
+	body.position = safe_join_spawn(body)
 	teammates[id] = {"body":body,"move":Vector2.ZERO,"yaw":player.rotation.y,"pitch":0.,
 		"jump":false,"firing":false,"weapon":Field.STARTING_WEAPON,"hp":100.,"ammo":[40,180],"cooldown":0.,
 		"ability":0.,"grenade":0.,"dash":0.,"dash_dir":Vector3.ZERO,"slow":false,"low":false,"light":true,"battery":BATTERY_SECONDS,"last":Time.get_ticks_msec()}
+
+func safe_join_spawn(joining: CharacterBody3D) -> Vector3:
+	var anchors: Array[Vector3] = []
+	var occupied: Array[Vector3] = [player.position]
+	if health>0: anchors.append(player.position)
+	for member: Dictionary in teammates.values():
+		if not is_instance_valid(member.body): continue
+		occupied.append(member.body.position)
+		if member.hp>0: anchors.append(member.body.position)
+	var fallback: Vector3 = Field.PLAYER_START
+	fallback.y = level.ground.elevation(fallback)+.12
+	if not level.checkpoint.is_empty(): fallback = level.checkpoint.pose.origin
+	return JoinSpawn.find_spot(self,anchors,fallback,occupied,[joining.get_rid()])
 
 @rpc("authority","call_remote","reliable")
 func accepted(round_number: int) -> void:
@@ -594,10 +609,10 @@ func reset_world() -> void:
 	begin_run()
 
 func broadcast_world() -> void:
-	var people := {1:[player.position,player.rotation.y,health,pitch,lamp.visible]}
+	var people := {1:[player.position,player.rotation.y,health,pitch,lamp.visible,battery_charge,weapon,float(revive_time.get(1,0.))]}
 	for id: int in teammates:
 		var m: Dictionary = teammates[id]
-		people[id] = [m.body.position,m.body.rotation.y,m.hp,m.pitch,m.light,m.battery]
+		people[id] = [m.body.position,m.body.rotation.y,m.hp,m.pitch,m.light,m.battery,m.weapon,float(revive_time.get(id,0.))]
 	var mobs := []
 	for e in enemies: mobs.append([e.kind,e.position,e.rotation.y,e.dead,e.velocity.length(),e.swing_time,e.active,e.hp,e.burn_left>0,e.student_style])
 	var rabbits := []
@@ -611,6 +626,7 @@ func broadcast_world() -> void:
 func world_frame(people: Dictionary,mobs: Array,rabbits: Array,supplies: Array,stock: Array,powered: bool,ready: bool,total_kills: int,total_bunnies: int,total_headshots: int,clock: float,phase: String,pasture_open: bool,seen: bool,round_number: int,reviving: float) -> void:
 	if hosting or not joined or round_number!=generation: return
 	host_phase = phase
+	local_revive_seconds = reviving
 	var own := multiplayer.get_unique_id()
 	for id: int in people:
 		var p: Array = people[id]
