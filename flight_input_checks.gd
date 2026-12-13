@@ -24,6 +24,8 @@ func send_axis(device: int, axis: int, value: float) -> void:
 	await process_frame
 
 func run() -> void:
+	assert(Filter.accepts_descriptor("Generic Controller",{},false,true))
+	assert(not Filter.accepts_descriptor("Flight Throttle",{},false,true))
 	assert(not Filter.accepts_descriptor("Logitech Extreme 3D Pro",{},true))
 	assert(not Filter.accepts_descriptor("Logitech X56 H.O.T.A.S. Throttle",{},true))
 	assert(not Filter.accepts_descriptor("Generic Controller",{},true),"Mapping alone does not make a flight device a gamepad")

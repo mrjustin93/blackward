@@ -35,8 +35,13 @@ func run() -> void:
 	game.gamepads.is_known = func(_device): return true
 	game.health = 10000
 	await process_frame
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	assert(game.state == "menu" and game.controller_active and game.active_pad == PAD,"Map input selects the event device on the main menu")
+	assert(game.selected_level == 1,"Right previews The Field without launching")
+	await tap(JOY_BUTTON_DPAD_LEFT)
+	assert(game.state == "menu" and game.selected_level == 0,"Left previews The Wards without launching")
 	await tap(JOY_BUTTON_A)
-	assert(game.state == "run" and game.controller_active and game.active_pad == PAD,"A must start from menu and select event device")
+	assert(game.state == "run","A on Play starts the selected map directly")
 	await joy_axis(JOY_AXIS_LEFT_X,0.05)
 	assert(game.stick(JOY_AXIS_LEFT_X) == 0,"Dead zone must reject drift")
 	var before: Vector3 = game.player.position
@@ -56,10 +61,12 @@ func run() -> void:
 	assert(absf(sight_point.x) < 0.01 and absf(sight_point.y) < 0.01,"Shotgun irons must align to the camera")
 	await tap(JOY_BUTTON_DPAD_DOWN)
 	await create_timer(0.32).timeout
-	sight_point = game.camera.to_local(game.gun.to_global(Vector3(0,0.217,-0.035)))
-	assert(game.weapon == 1 and absf(sight_point.x) < 0.01 and absf(sight_point.y) < 0.01,"D-down rifle reflex ADS alignment")
+	sight_point = game.camera.to_local(game.gun.to_global(game.Visuals.RifleOptic.CENTER))
+	assert(game.weapon == 1 and absf(sight_point.x) < 0.01 and absf(sight_point.y) < 0.01,"D-down rifle optic alignment")
+	assert(game.rifle_optic.visible and game.rifle_optic.material.get_shader_parameter("night_vision"),"Aiming the rifle enables its low-light optic")
 	await tap(JOY_BUTTON_DPAD_UP)
 	assert(game.weapon == 0,"D-up shotgun")
+	assert(not game.rifle_optic.visible,"Switching to shotgun disengages the rifle optic")
 	await tap(JOY_BUTTON_B)
 	assert(game.crouched and is_equal_approx(game.player_collider.shape.height,1.1),"B must crouch, not dash")
 	await tap(JOY_BUTTON_B)
@@ -116,7 +123,7 @@ func run() -> void:
 	assert(game.state == "pause","Disconnect must pause a controller run")
 
 	# Inspect the actual strings drawn on every UI screen, not just a mode flag.
-	for mode in ["menu","run","pause","settings","dead","win"]:
+	for mode in ["menu","run","pause","settings","controls","dead","win"]:
 		await verify_controller_ui(mode)
 	game.state = "run"
 	game.set_input_scheme(true,PAD)
@@ -133,7 +140,8 @@ func run() -> void:
 	game.state = "pause"
 	await process_frame
 	await process_frame
-	assert("[ ESC ] RESUME" in game.hud.visible_strings,"Pause must show keyboard bindings after swap")
+	var pause_text := "\n".join(game.menu_ui.visible_strings)
+	assert("ESC  Resume" in pause_text and not "B / START  Resume" in pause_text,"Pause must show keyboard bindings after swap")
 	# A small but intentional stick tilt must activate controller prompts.
 	await joy_axis(JOY_AXIS_LEFT_X,0.24)
 	assert(game.controller_active and game.active_pad == PAD,"Low-speed stick input must hot swap")
@@ -164,9 +172,9 @@ func run() -> void:
 	assert(game.lamp.light_cull_mask == 1 and game.lamp.shadow_caster_mask == 1)
 	var mesh_count := check_weapon_layers(game.gun)
 	assert(mesh_count > 100,"Both detailed weapons must be built")
-	print("HOT SWAP PASS: controller-only rendered text on menu, gameplay, pause, setup, death and victory; mouse-jitter rejection; deliberate mouse and keyboard switching; low-stick and trigger switching; idle-pad rejection; correct active device.")
+	print("HOT SWAP PASS: controller-only rendered text on the combined main menu, gameplay, pause, setup, controls, death and victory; mouse-jitter rejection; deliberate mouse and keyboard switching; low-stick and trigger switching; idle-pad rejection; correct active device.")
 	print("FLASHLIGHT PASS: controller and keyboard toggles synchronize core/spill; world-only lighting/shadow masks; %d viewmodel meshes excluded from flashlight shadows." % mesh_count)
-	print("CONTROLLER PASS: A start, LS movement/deadzone, RS aim, LT aligned ADS, B crouch, D-pad selectors, RT fire, RB grenade, LB selected ability, pause/resume, settings/toggles, brief-Y protection and disconnect pause.")
+	print("CONTROLLER PASS: combined map/Play navigation, LS movement/deadzone, RS aim, LT aligned ADS, B crouch, D-pad selectors, RT fire, RB grenade, LB selected ability, pause/resume, settings/toggles, brief-Y protection and disconnect pause.")
 	print("Physical controller feel and rumble strength still need user testing.")
 	game.queue_free()
 	await process_frame
@@ -180,8 +188,14 @@ func verify_controller_ui(mode: String) -> void:
 	await process_frame
 	await process_frame
 	await process_frame
-	var text := "\n".join(game.hud.visible_strings)
-	assert(not text.is_empty(),"Actual HUD draw must contain text")
+	var strings: Array[String] = game.hud.visible_strings if mode == "run" else game.menu_ui.visible_strings
+	# The controller diagram also offers a button to open the other layout.
+	# Its label describes a menu action, not an instruction to use a mouse.
+	var checked_strings := strings.duplicate()
+	if mode=="controls" and not game.menu_ui.show_keyboard_layout:
+		checked_strings.erase("KEYBOARD AND MOUSE")
+	var text := "\n".join(checked_strings)
+	assert(not text.is_empty(),"Actual active UI must contain text for "+mode)
 	for forbidden in ["WASD","MOUSE","LMB","RMB","SHIFT","ENTER","ESC ]","F11","ARROW","[ R ]","[ C ]","[ F ]","KEYBOARD"]:
 		assert(not forbidden in text,"Keyboard hint leaked into controller UI (%s): %s" % [mode,forbidden])
 	var hints: Dictionary = game.controls()

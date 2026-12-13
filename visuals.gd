@@ -2,6 +2,7 @@ extends RefCounted
 
 
 const ActorVisual = preload("res://infected_visual.gd")
+const RifleOptic = preload("res://rifle_optic.gd")
 
 static func infected(game: Node3D, body: Node3D, kind: int) -> Array[Node3D]:
 	var actor := body.get_parent()
@@ -12,10 +13,11 @@ static func infected(game: Node3D, body: Node3D, kind: int) -> Array[Node3D]:
 		1: chosen = "runner"
 		2: chosen = "soldier"
 		3: chosen = "brute"
+	if game.field_mode and live: chosen = "walker" if kind == 3 else "student"
 	var visual := Node3D.new()
 	visual.set_script(ActorVisual)
 	body.add_child(visual)
-	visual.setup(game,kind,chosen,live)
+	visual.setup(game,kind,chosen,live,actor.student_style if chosen=="student" else 0)
 	body.set_meta("infected_visual",visual)
 	return []
 
@@ -102,14 +104,15 @@ static func guns(game: Node3D, root: Node3D) -> Array[Node3D]:
 			for k in 4: game.box(magazine,Vector3(-0.047,-0.05-k*0.05,0),Vector3(0.006,0.012,0.14),rubber)
 			game.bevel_box(magazine,Vector3(0,-0.26,0),Vector3(0.105,0.025,0.18),metal,0.005)
 			for k in 12: game.box(g,Vector3(0,0.132,0.17-k*0.055),Vector3(0.09,0.013,0.023),steel)
-			game.bevel_box(g,Vector3(0,0.165,-0.015),Vector3(0.10,0.045,0.14),metal,0.01)
-			for side in [-1,1]: game.bevel_box(g,Vector3(side*0.046,0.22,-0.035),Vector3(0.018,0.09,0.045),metal,0.006)
-			game.bevel_box(g,Vector3(0,0.265,-0.035),Vector3(0.11,0.018,0.045),metal,0.006)
-			var glass: StandardMaterial3D = game.mat(Color(0.12,0.4,0.35,0.16),0.1)
-			glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-			game.box(g,Vector3(0,0.22,-0.04),Vector3(0.076,0.07,0.003),glass)
-			game.sphere(g,Vector3(0,0.217,-0.035),Vector3(0.006,0.006,0.006),game.materials.red)
+			var center := RifleOptic.CENTER
+			var opening := RifleOptic.HALF_SIZE
+			var rim := RifleOptic.RIM_WIDTH
+			var depth := RifleOptic.RIM_DEPTH
+			var mount_top := center.y - opening.y - rim
+			game.bevel_box(g,Vector3(0,mount_top-.017,center.z),Vector3(.09,.034,.075),metal,.004)
+			for side in [-1,1]:
+				game.bevel_box(g,center+Vector3(side*(opening.x+rim*.5),0,0),Vector3(rim,opening.y*2,depth),metal,.002)
+				game.bevel_box(g,center+Vector3(0,side*(opening.y+rim*.5),0),Vector3((opening.x+rim)*2,rim,depth),metal,.002)
 			left_hand(game,g,Vector3(-0.035,-0.095,-0.41))
 		# Trigger hand with individual glove fingers and a restrained sleeve.
 		game.sphere(g,Vector3(0.015,-0.17,0.13),Vector3(0.14,0.14,0.18),polymer)
@@ -138,3 +141,15 @@ static func left_hand(game: Node3D, parent: Node3D, p: Vector3) -> void:
 	for k in 4:
 		game.sphere(parent,p+Vector3(-0.035,0.032,-0.065+k*0.037),Vector3(0.09,0.05,0.028),game.materials.recoil_pad)
 	game.bevel_box(parent,p+Vector3(-0.065,-0.07,0.14),Vector3(0.14,0.14,0.23),game.materials.gun_polymer,0.045)
+
+static func flashlight_pattern() -> ImageTexture:
+	var image := Image.create(256,256,false,Image.FORMAT_RGB8)
+	for y in 256:
+		for x in 256:
+			var d := Vector2(x-127.5,y-127.5).length()/127.5
+			var halo := exp(-d*d*4.2)*0.24
+			var core := exp(-pow(d/0.42,4))*0.76
+			var rim := clampf((1.0-d)*6,0,1)
+			var value := (core+halo)*rim
+			image.set_pixel(x,y,Color(value,value,value))
+	return ImageTexture.create_from_image(image)
