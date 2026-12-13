@@ -20,7 +20,7 @@ If the team wipes, the host can retry with the same connected players. After lea
 
 ## Existing Saganweb tunnel
 
-The existing site uses the local web origin on port 8776. The included route installer places a path-specific rule for **/team** before that existing site rule and routes WebSocket upgrades to the team host on **127.0.0.1:8777**. The game host and tunnel run on the same PC.
+The existing site uses the local web origin on port 8776. The included route installer places a path-specific rule for **/team** before that existing site rule and routes WebSocket upgrades to the team host on **127.0.0.1:18779**. The game host and tunnel run on the same PC.
 
 From PowerShell in the project folder:
 
@@ -29,7 +29,7 @@ From PowerShell in the project folder:
 3. Restart the shared tunnel using the Saganweb launcher when convenient. Other sites on that tunnel may briefly reconnect during the restart.
 4. Host a game. Guests can then join at `wss://blackward.saganweb.com/team`.
 
-For two instances on the same PC, use `ws://127.0.0.1:8777`. The old standalone connection prototype and a playable host cannot share a listening port. A host running with a custom `BLACKWARD_TEAM_PORT` needs the matching origin in its tunnel route.
+For two instances on the same PC, use `ws://127.0.0.1:18779`. The playable host uses its own port, separate from the old connection prototype and other applications. For a custom port, set `BLACKWARD_TEAM_PORT` before opening Play.cmd and pass the same value as `-TeamPort` to the route installer. The installer updates an existing exact `/team` route instead of adding a duplicate; it preserves the web, shared-room, and other-hostname routes. If hosting reports that its port is unavailable, close another Field host or choose an unused port.
 
 ## Verification
 

@@ -2,7 +2,7 @@ extends "res://game.gd"
 ## Listen-server The Field. Guests send controls; the host owns combat and objectives.
 const TEAM_SIZE := preload("res://coop_session.gd").CAPACITY
 const VERSION := 1
-const DEFAULT_PORT := 8777
+const DEFAULT_PORT := 18779
 const PUBLIC_TEAM_URL := "wss://blackward.saganweb.com/team"
 var wire: MultiplayerPeer
 var hosting := false
@@ -54,7 +54,11 @@ func open_network() -> void:
 		if endpoint.is_empty(): endpoint = "ws://127.0.0.1:%d" % port
 		result = socket.create_client(endpoint)
 	if result!=OK:
-		disconnected("Could not open team connection: "+error_string(result))
+		if hosting:
+			printerr("The Field host could not bind 127.0.0.1:%d: %s" % [port,error_string(result)])
+			disconnected("Cannot host on port %d. Close another Field host and retry." % port)
+		else:
+			disconnected("Could not open team connection: "+error_string(result))
 		return
 	if hosting: print("The Field team host listening on loopback port ",port)
 	install_peer(socket)
@@ -733,3 +737,4 @@ func _process(dt: float) -> void:
 func _exit_tree() -> void:
 	if wire!=null and wire.get_connection_status()!=MultiplayerPeer.CONNECTION_DISCONNECTED: wire.close()
 	if multiplayer!=null and multiplayer.multiplayer_peer==wire: multiplayer.multiplayer_peer = null
+	super()
