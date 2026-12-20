@@ -25,7 +25,9 @@ var web_suspend_callback: JavaScriptObject
 var web_resize_callback: JavaScriptObject
 var mouse_suppressed_after_touch := false
 @export var field_mode := false
+const RAZ_MAP := 2
 var selected_level := 0
+var hosting_raz := false
 var names := ["ADMISSIONS","PATIENT WARD","NEURAL THERAPY","REFECTORY","ISOLATION","MAINTENANCE","SURGICAL WING","RECREATION","CONTAINMENT","ASSEMBLY"]
 var state := "menu"
 var player: CharacterBody3D
@@ -730,21 +732,21 @@ func _input(event: InputEvent) -> void:
 	if state == "menu":
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			var point: Vector2 = event.position * Vector2(1280,720) / get_viewport().get_visible_rect().size
-			for i in 2:
+			for i in RAZ_MAP+1:
 				if hud.level_row(i).has_point(point):
 					selected_level = i
 					confirm()
 			return
 		if event is InputEventKey and event.pressed and not event.echo:
 			if event.physical_keycode in [KEY_UP,KEY_DOWN,KEY_W,KEY_S]:
-				selected_level = 1-selected_level
+				selected_level = posmod(selected_level+(-1 if event.physical_keycode in [KEY_UP,KEY_W] else 1),RAZ_MAP+1)
 				return
 			if event.physical_keycode == KEY_M:
 				selected_level = 1
 				confirm()
 				return
 		if event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:
-			selected_level = 1-selected_level
+			selected_level = posmod(selected_level+(-1 if event.button_index==JOY_BUTTON_DPAD_UP else 1),RAZ_MAP+1)
 			return
 	if state == "pause" and ((event is InputEventKey and event.pressed and event.physical_keycode == KEY_M) or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_DPAD_DOWN)):
 		return_to_menu()
@@ -1033,9 +1035,11 @@ func enemy_aim_height(enemy: CharacterBody3D) -> float:
 
 func ui_action(action: String, value = 0) -> void:
 	match action:
-		"choose_map": selected_level = clampi(int(value),0,1)
+		"choose_map": selected_level = clampi(int(value),0,RAZ_MAP)
 		"play","solo":
-			if selected_level == 1:
+			if selected_level == RAZ_MAP:
+				start_raz(0)
+			elif selected_level == 1:
 				if controller_active: get_tree().set_meta("field_pad",active_pad)
 				get_tree().change_scene_to_file("res://night_field.tscn")
 			else: begin_run()
@@ -1047,8 +1051,10 @@ func ui_action(action: String, value = 0) -> void:
 			return
 		"reconnect_room":
 			if is_shared_session(): call("reconnect_room")
-		"host": ui_start_friends(true)
-		"join": state = "join"
+		"host","join":
+			hosting_raz = selected_level==RAZ_MAP and action=="host"
+			if selected_level!=RAZ_MAP and action=="host": ui_start_friends(true)
+			else: state = "join"
 		"resume":
 			if "joined" in self and not get("joined"): return
 			pause_run()
@@ -1094,9 +1100,16 @@ func ui_start_friends(host: bool, address := "") -> void:
 	if controller_active: get_tree().set_meta("field_pad",active_pad)
 	get_tree().change_scene_to_file("res://friends_field.tscn")
 
+func start_raz(mode:int, address:="") -> void:
+	menu_ui.rooms.set_active(false)
+	if controller_active: get_tree().set_meta("field_pad",active_pad)
+	get_tree().set_meta("raz_options",{"mode":mode,"ip":address})
+	get_tree().change_scene_to_file("res://raz/razzle.tscn")
+
 func confirm() -> void:
 	if state == "menu":
-		if selected_level == 1:
+		if selected_level == RAZ_MAP: start_raz(0)
+		elif selected_level == 1:
 			if controller_active: get_tree().set_meta("field_pad",active_pad)
 			get_tree().change_scene_to_file("res://night_field.tscn")
 		else: begin_run()

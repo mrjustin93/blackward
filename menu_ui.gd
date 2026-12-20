@@ -13,6 +13,9 @@ const AMBER := Color("d9aa6b")
 const TEAL := Color("83c4b0")
 const DIM := Color("696e6b")
 const DESIGN := Vector2(1280,720)
+const MAP_NAMES := ["THE WARDS","THE FIELD","RAZzle-dazzle"]
+const RAZ_ART := preload("res://raz/night.png")
+var lan_ip := "127.0.0.1"
 const MENU_STATES := ["menu","map_select","multiplayer","pause","settings","controls","join","friends","dead","win"]
 var game: Node3D
 var rooms: Node
@@ -113,7 +116,9 @@ func refresh() -> void:
 	if game.state == "settings": update_settings()
 
 func build_controls(preferred: int = 0) -> void:
-	if is_instance_valid(url): saved_url = url.text
+	if is_instance_valid(url):
+		if url.has_meta("raz_address"): lan_ip = url.text
+		else: saved_url = url.text
 	url = null
 	for child in surface.get_children():
 		surface.remove_child(child)
@@ -132,16 +137,16 @@ func build_controls(preferred: int = 0) -> void:
 		"menu","map_select":
 			var title := WornHeading.new()
 			title.font = MainHeading
-			title.caption = "THE FIELD" if game.selected_level == 1 else "THE WARDS"
+			title.caption = MAP_NAMES[game.selected_level]
 			title.position = Vector2(86,188)
-			title.scale = Vector2(.66,1.5)
+			title.scale = Vector2(.60 if game.selected_level==2 else .66,1.5)
 			title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var weathered := ShaderMaterial.new()
 			weathered.shader = TitleWear
 			title.material = weathered
 			surface.add_child(title)
-			for i in 2:
-				var tab := make_button(["THE WARDS","THE FIELD"][i],Vector2(94+i*174,218),Vector2(163,43),25)
+			for i in MAP_NAMES.size():
+				var tab := make_button(MAP_NAMES[i],Vector2(94+i*174,218),Vector2(209 if i==2 else 163,43),25)
 				tab.add_theme_font_override("font",Ui.MENU_TITLE)
 				tab.focus_mode = Control.FOCUS_NONE
 				tab.pressed.connect(choose_map.bind(i))
@@ -172,10 +177,12 @@ func build_controls(preferred: int = 0) -> void:
 			if not OS.has_feature("web"):
 				add_action("SPLIT-SCREEN FIELD","split_field",Vector2(383,608),18)
 				items[-1].size.x = 218
-				add_action("HOST THE FIELD","host",Vector2(664,608),18)
+				var raz:bool = game.selected_level==2
+				add_action("HOST RAZ LAN" if raz else "HOST THE FIELD","host",Vector2(664,608),18)
 				items[-1].size.x = 194
-				add_action("JOIN FIELD HOST","join",Vector2(933,608),18)
+				add_action("JOIN RAZ LAN" if raz else "JOIN FIELD HOST","join",Vector2(933,608),18)
 				items[-1].size.x = 260
+				if raz and preferred==0: preferred = items.size()-2
 		"pause":
 			var disconnected: bool = is_coop() and not game.joined
 			if not disconnected:
@@ -229,10 +236,13 @@ func build_controls(preferred: int = 0) -> void:
 			add_action("BACK","back",Vector2(100,610),22)
 			add_action("XBOX CONTROLLER" if show_keyboard_layout else "KEYBOARD AND MOUSE","switch_layout",Vector2(856,555),20)
 		"join","friends":
-			url = make_edit(Vector2(100,285),Vector2(660,48),saved_url,"Host address")
+			join_error = ""
+			var raz:bool = game.selected_level==2
+			url = make_edit(Vector2(100,285),Vector2(660,48),lan_ip if raz else saved_url,"Host address")
+			if raz: url.set_meta("raz_address",true)
 			url.text_submitted.connect(func(_value: String): submit_join())
 			items.append(url)
-			add_action("JOIN GAME","join_submit",Vector2(100,391),25)
+			add_action("HOST GAME" if raz and game.hosting_raz else "JOIN GAME","join_submit",Vector2(100,391),25)
 			add_action("BACK","back",Vector2(100,453),20)
 		"dead","win":
 			if can_restart():
@@ -341,7 +351,19 @@ func activate_room(map: String) -> void:
 	rooms.set_active(false)
 	game.ui_start_shared_room(map,Rooms.endpoint(map))
 
+func submit_lan(mode:int) -> void:
+	var address := url.text.strip_edges()
+	if not address.is_valid_ip_address() or ":" in address or address=="0.0.0.0":
+		join_error = "Enter the host’s LAN IPv4 address."
+		url.grab_focus()
+		queue_redraw()
+		return
+	game.start_raz(mode,address)
+
 func submit_join() -> void:
+	if game.selected_level==2:
+		submit_lan(1 if game.hosting_raz else 2)
+		return
 	if not is_instance_valid(url): return
 	var endpoint := url.text.strip_edges()
 	if endpoint.is_empty():
@@ -423,7 +445,7 @@ func navigate(direction: int) -> void:
 	items[focus_index].grab_focus()
 
 func move_horizontal(direction: int) -> void:
-	if game.state in ["menu","map_select"]: choose_map(posmod(game.selected_level+direction,2))
+	if game.state in ["menu","map_select"]: choose_map(posmod(game.selected_level+direction,MAP_NAMES.size()))
 	elif game.state == "multiplayer":
 		if focus_index < 2:
 			focus_index = posmod(focus_index+direction,2)
@@ -526,6 +548,7 @@ func has_checkpoint() -> bool:
 	return game.field_mode and is_instance_valid(game.level) and not game.level.checkpoint.is_empty()
 
 func objective() -> String:
+	if game.has_method("wave_objective"): return game.wave_objective()
 	if game.field_mode:
 		if game.level.guard_seen and is_instance_valid(game.level.samurai) and not game.level.samurai.dead:
 			return "Defeat the samurai at the field relay"
@@ -553,7 +576,7 @@ func _draw() -> void:
 	if not live_view: draw_rect(Rect2(Vector2.ZERO,size),Color("070c10"))
 	draw_set_transform(design_origin,0,Vector2.ONE*scale_factor)
 	var field: bool = game.field_mode if game.state in ["pause","dead","win"] else game.selected_level == 1
-	var texture := field_background if field else wards_background
+	var texture := RAZ_ART if game.selected_level==2 else (field_background if field else wards_background)
 	if texture != null and not live_view:
 		draw_texture_rect(texture,Rect2(Vector2.ZERO,DESIGN),false)
 	if live_view:
@@ -587,12 +610,12 @@ func _draw() -> void:
 			if not child.secret: visible_strings.append(child.text)
 
 func draw_title_screen() -> void:
-	var map_title := "THE FIELD" if game.selected_level == 1 else "THE WARDS"
+	var map_title: String = MAP_NAMES[game.selected_level]
 	visible_strings.append(map_title)
 	for i in tabs.size():
 		var selected: bool = game.selected_level == i
 		tabs[i].add_theme_color_override("font_color",INK if selected else MUTED.darkened(.25))
-		if selected: scratch_line(Vector2(91+i*174,261),154,AMBER)
+		if selected: scratch_line(Vector2(91+i*174,261),182 if i==2 else 154,AMBER)
 
 func draw_multiplayer() -> void:
 	draw_rect(Rect2(Vector2.ZERO,DESIGN),Color(.014,.026,.029,.83))
@@ -644,20 +667,21 @@ func draw_multiplayer() -> void:
 
 func draw_pause() -> void:
 	draw_rect(Rect2(Vector2.ZERO,DESIGN),Color(.009,.018,.022,.35))
-	spaced(Vector2(64,77),"THE FIELD" if game.field_mode else "THE WARDS",15,INK,4)
+	spaced(Vector2(64,77),"RAZzle-dazzle" if game.has_method("wave_objective") else ("THE FIELD" if game.field_mode else "THE WARDS"),15,INK,4)
 	var disconnected: bool = is_coop() and not game.joined
 	var connecting: bool = is_shared() and game.connecting
 	text_at(Vector2(60,139),"JOINING ROOM" if connecting else ("DISCONNECTED" if disconnected else ("ROOM MENU" if is_shared() else "PAUSED")),43,INK)
 	draw_line(Vector2(64,160),Vector2(330,160),AMBER,1.5)
 	draw_line(Vector2(480,48),Vector2(480,640),Color(.55,.57,.52,.35),1)
 	draw_line(Vector2(64,377),Vector2(340,377),Color(.55,.57,.52,.35),1)
-	spaced(Vector2(520,77),"FIELD SURVEY" if game.field_mode else "WARD FLOOR PLAN",15,INK,3)
-	Map.draw_to(self,game,Rect2(520,101,696,390),game.field_mode,true)
+	spaced(Vector2(520,77),"DISTRICT SURVEY" if game.has_method("wave_objective") else ("FIELD SURVEY" if game.field_mode else "WARD FLOOR PLAN"),15,INK,3)
+	if game.has_method("wave_objective"): game.draw_survey(self,Rect2(520,101,696,390))
+	else: Map.draw_to(self,game,Rect2(520,101,696,390),game.field_mode,true)
 	spaced(Vector2(520,530),"CURRENT OBJECTIVE",13,MUTED,3)
 	text_at(Vector2(520,563),objective(),24,INK)
 	draw_line(Vector2(520,587),Vector2(1216,587),AMBER,1)
 	text_at(Vector2(520,619),"TIME  "+game.format_time(game.elapsed),18,INK)
-	text_at(Vector2(783,619),"INFECTED NEUTRALIZED  %d" % game.kills,17,INK)
+	text_at(Vector2(783,619),("KILLS  %d" if game.has_method("wave_objective") else "INFECTED NEUTRALIZED  %d") % game.kills,17,INK)
 	if disconnected:
 		wrapped_text(Vector2(64,205),game.network_label.text,350,18,MUTED)
 		if connecting: wrapped_text(Vector2(64,281),"Loading the current shared run…",350,18,TEAL)
@@ -683,7 +707,7 @@ func draw_settings() -> void:
 
 func draw_controls() -> void:
 	draw_rect(Rect2(Vector2.ZERO,DESIGN),Color(.006,.013,.018,.58))
-	spaced(Vector2(101,85),"THE FIELD" if game.selected_level == 1 else "THE WARDS",13,MUTED,3)
+	spaced(Vector2(101,85),MAP_NAMES[game.selected_level],13,MUTED,3)
 	text_at(Vector2(97,143),"CONTROLS",46,INK)
 	spaced(Vector2(101,182),"KEYBOARD AND MOUSE" if show_keyboard_layout else "XBOX CONTROLLER",13,AMBER,3)
 	if not show_keyboard_layout:
@@ -696,6 +720,14 @@ func draw_controls() -> void:
 		text_at(Vector2(101,272+i*75),sections[i][1],20,INK)
 
 func draw_join() -> void:
+	if game.selected_level==2:
+		text_at(Vector2(88,131),"RAZzle-dazzle",76,INK,true)
+		spaced(Vector2(101,164),"LAN CO-OP    /    UP TO 3 PLAYERS",14,TEAL,3)
+		text_at(Vector2(100,225),"Enter the host’s LAN IP on every computer.",22,INK)
+		spaced(Vector2(101,269),"HOST IPv4 ADDRESS",12,MUTED,3)
+		if not join_error.is_empty(): text_at(Vector2(101,368),join_error,16,AMBER)
+		text_at(Vector2(101,602),"Use 127.0.0.1 only when playing on the same computer.",16,MUTED)
+		return
 	text_at(Vector2(88,131),"BLACKWARD",78,INK,true)
 	spaced(Vector2(101,164),"THE FIELD CO-OP",14,MUTED,4)
 	text_at(Vector2(99,223),"JOIN THE HOST",29,INK)
@@ -708,11 +740,13 @@ func draw_join() -> void:
 
 func draw_result() -> void:
 	draw_rect(Rect2(Vector2.ZERO,DESIGN),Color(.006,.013,.018,.56))
-	spaced(Vector2(101,85),"THE FIELD" if game.field_mode else "THE WARDS",14,MUTED,4)
+	spaced(Vector2(101,85),"RAZzle-dazzle" if game.has_method("wave_objective") else ("THE FIELD" if game.field_mode else "THE WARDS"),14,MUTED,4)
 	var title := "SIGNAL LOST" if game.state == "dead" else ("RELAY ONLINE" if game.field_mode else "QUARANTINE BROKEN")
+	if game.has_method("wave_objective") and game.state=="win": title = "EXTRACTED"
 	text_at(Vector2(96,155),title,48,AMBER if game.state == "dead" else INK)
 	var stats := "TIME  %s     /     ZOMBIE KILLS  %d" % [game.format_time(game.elapsed),game.kills]
-	if game.field_mode: stats += "     /     BUNNY KILLS  %d" % game.bunny_kills
+	if game.has_method("wave_objective"): stats = "TIME  %s     /     KILLS  %d     /     WAVE  %d" % [game.format_time(game.elapsed),game.kills,game.wave]
+	elif game.field_mode: stats += "     /     BUNNY KILLS  %d" % game.bunny_kills
 	stats += "     /     HEADSHOTS  %d" % game.headshots
 	text_at(Vector2(101,207),stats,20,INK)
 	draw_line(Vector2(101,233),Vector2(1175,233),Color(.55,.57,.52,.35),1)
@@ -723,7 +757,7 @@ func draw_result() -> void:
 		return
 	if game.field_mode:
 		if game.state == "dead" and has_checkpoint(): text_at(Vector2(101,287),"Japanese Church exit checkpoint available.",20,MUTED)
-		elif game.state == "win": text_at(Vector2(101,287),"The signal is restored.",20,MUTED)
+		elif game.state == "win": text_at(Vector2(101,287),"You made it past the treeline." if game.has_method("wave_objective") else "The signal is restored.",20,MUTED)
 		if not can_restart(): text_at(Vector2(101,331),"Waiting for the host to restart the team.",19,AMBER)
 	else:
 		for i in game.splits.size():
@@ -801,8 +835,8 @@ func build_mobile_controls() -> void:
 	var panel_width := minf(310,size.x*.46)
 	match game.state:
 		"menu","map_select":
-			for i in 2:
-				var tab := mobile_button(["THE WARDS","THE FIELD"][i],Vector2(left+i*(panel_width*.5+4),92),Vector2(panel_width*.5-4,48),game.selected_level==i)
+			for i in MAP_NAMES.size():
+				var tab := mobile_button(["WARDS","FIELD","RAZ"][i],Vector2(left+i*(panel_width+6)/3.,92),Vector2((panel_width-12)/3.,48),game.selected_level==i)
 				tab.pressed.connect(choose_map.bind(i))
 				tabs.append(tab)
 			mobile_action("PLAY","play",Vector2(left,154),Vector2(panel_width,56),true)
@@ -891,7 +925,7 @@ func draw_mobile() -> void:
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 	draw_rect(Rect2(Vector2.ZERO,size),Color("070c10"))
 	var field: bool = game.field_mode if game.state in ["pause","dead","win"] else game.selected_level==1
-	var texture := field_background if field else wards_background
+	var texture := RAZ_ART if game.selected_level==2 else (field_background if field else wards_background)
 	if texture!=null:
 		var image_scale := maxf(size.x/texture.get_width(),size.y/texture.get_height())
 		var image_size := texture.get_size()*image_scale
@@ -902,13 +936,14 @@ func draw_mobile() -> void:
 		for x in range(0,int(size.x),8):
 			var shade := .82*(1.-smoothstep(140,size.x*.8,float(x)))
 			draw_rect(Rect2(x,0,8,size.y),Color(.009,.016,.020,shade))
-		text_at(Vector2(29,62),"THE FIELD" if field else "THE WARDS",43,INK,true)
+		text_at(Vector2(29,62),MAP_NAMES[game.selected_level],43,INK,true)
 		text_at(Vector2(31,300),"Move left. Aim right.",14,MUTED)
 		text_at(Vector2(31,323),"Aim at an enemy to fire automatically.",14,MUTED)
 	elif game.state=="pause":
 		text_at(Vector2(30,43),"PAUSED",29,INK)
 		var map_rect := Rect2(292,70,maxf(100,size.x-322),maxf(110,size.y-180))
-		Map.draw_to(self,game,map_rect,game.field_mode,true)
+		if game.has_method("draw_survey"): game.draw_survey(self,map_rect)
+		else: Map.draw_to(self,game,map_rect,game.field_mode,true)
 		wrapped_text(Vector2(292,map_rect.end.y+28),objective(),map_rect.size.x,14,INK)
 	elif game.state=="settings":
 		text_at(Vector2(30,47),"SETTINGS",28,INK)

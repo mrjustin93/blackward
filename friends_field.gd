@@ -232,10 +232,16 @@ func _physics_process(dt: float) -> void:
 		snapshot_time -= dt
 		if snapshot_time<=0:
 			snapshot_time = .045
-			var playing := state=="run" and health>0
+			var playing := guest_controls_enabled()
 			var firing := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or (controller_active and pad_axis(JOY_AXIS_TRIGGER_RIGHT)>.35)
-			controls_from_guest.rpc_id(1,move_input() if playing else Vector2.ZERO,player.rotation.y,pitch,weapon,playing and firing,playing and pending_jump,crouched,focus_held(),lamp.visible)
+			controls_from_guest.rpc_id(1,guest_motion() if playing else Vector2.ZERO,player.rotation.y,pitch,weapon,playing and firing,playing and pending_jump,crouched,focus_held(),lamp.visible)
 			pending_jump = false
+
+func guest_controls_enabled() -> bool:
+	return state=="run" and health>0 and host_phase=="run"
+
+func guest_motion() -> Vector2:
+	return move_input()
 
 @rpc("any_peer","call_remote","unreliable_ordered")
 func controls_from_guest(motion: Vector2,yaw: float,look: float,gun_slot: int,firing: bool,leap: bool,low := false,slow := false,light := true) -> void:
@@ -274,8 +280,7 @@ func move_teammate(member: Dictionary,dt: float) -> void:
 	member.jump = false
 	body.velocity.y -= dt*24
 	body.move_and_slide()
-	body.position.x = clampf(body.position.x,-40,40)
-	body.position.z = clampf(body.position.z,-40,level.ground.SOUTH_LIMIT)
+	limit_member(body)
 	member.cooldown = maxf(0,member.cooldown-dt)
 	if live and member.firing and member.cooldown<=0: teammate_shot(member)
 	if not live: return
@@ -297,6 +302,10 @@ func move_teammate(member: Dictionary,dt: float) -> void:
 			member.ammo[1] += 25
 		item.node.queue_free()
 		pickups.remove_at(i)
+
+func limit_member(body: CharacterBody3D) -> void:
+	body.position.x = clampf(body.position.x,-40,40)
+	body.position.z = clampf(body.position.z,-40,level.ground.SOUTH_LIMIT)
 
 func teammate_shot(member: Dictionary) -> void:
 	var slot: int = member.weapon

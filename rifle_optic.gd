@@ -78,7 +78,7 @@ func _physics_process(delta: float) -> void:
 		if not is_instance_valid(enemy) or enemy.dead or not enemy.is_visible_in_tree(): continue
 		var chest := enemy.global_position + Vector3.UP * float(game.enemy_aim_height(enemy))
 		if in_sight(chest, 1.5, bounds):
-			candidates.append(enemy.parts.get_meta("infected_visual"))
+			candidates.append(enemy.parts.get_meta("infected_visual") if "parts" in enemy else enemy)
 	if game.field_mode:
 		for hare in game.level.hares.residents:
 			if hare.dead or not hare.body.is_visible_in_tree(): continue

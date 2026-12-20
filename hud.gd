@@ -279,7 +279,8 @@ func draw_mobile_hud() -> void:
 		text_at(Vector2(166,30),"LIGHT",11,tint)
 		bar(Rect2(166,39,49,5),charge,tint)
 	var objective := ""
-	if game.field_mode:
+	if game.has_method("wave_objective"): objective = game.wave_objective()
+	elif game.field_mode:
 		objective = "Restore power at the Japanese Church"
 		if game.level.powered: objective = "Return to the field relay"
 		var guard: CharacterBody3D = game.level.samurai
