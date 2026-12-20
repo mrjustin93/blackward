@@ -139,7 +139,7 @@ static func fire(game: Node3D,eye: Vector3,forward: Vector3,nozzle: Vector3,dama
 			if pair[0].has_method("ignite") and not pair[0].dead: pair[0].ignite()
 
 static func enemy_point(enemy: Node3D) -> Vector3:
-	return enemy.position+Vector3.UP*(.5 if enemy.kind==1 else 1.1)
+	return enemy.position+Vector3.UP*(.5 if typeof(enemy.kind)==TYPE_INT and enemy.kind==1 else 1.1)
 
 static func hare_point(hare) -> Vector3:
 	return hare.body.position+Vector3.UP*.3

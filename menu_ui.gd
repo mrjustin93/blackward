@@ -526,6 +526,7 @@ func has_checkpoint() -> bool:
 	return game.field_mode and is_instance_valid(game.level) and not game.level.checkpoint.is_empty()
 
 func objective() -> String:
+	if game.has_method("wave_objective"): return game.wave_objective()
 	if game.field_mode:
 		if game.level.guard_seen and is_instance_valid(game.level.samurai) and not game.level.samurai.dead:
 			return "Defeat the samurai at the field relay"
@@ -644,20 +645,21 @@ func draw_multiplayer() -> void:
 
 func draw_pause() -> void:
 	draw_rect(Rect2(Vector2.ZERO,DESIGN),Color(.009,.018,.022,.35))
-	spaced(Vector2(64,77),"THE FIELD" if game.field_mode else "THE WARDS",15,INK,4)
+	spaced(Vector2(64,77),"RAZzle-dazzle" if game.has_method("wave_objective") else ("THE FIELD" if game.field_mode else "THE WARDS"),15,INK,4)
 	var disconnected: bool = is_coop() and not game.joined
 	var connecting: bool = is_shared() and game.connecting
 	text_at(Vector2(60,139),"JOINING ROOM" if connecting else ("DISCONNECTED" if disconnected else ("ROOM MENU" if is_shared() else "PAUSED")),43,INK)
 	draw_line(Vector2(64,160),Vector2(330,160),AMBER,1.5)
 	draw_line(Vector2(480,48),Vector2(480,640),Color(.55,.57,.52,.35),1)
 	draw_line(Vector2(64,377),Vector2(340,377),Color(.55,.57,.52,.35),1)
-	spaced(Vector2(520,77),"FIELD SURVEY" if game.field_mode else "WARD FLOOR PLAN",15,INK,3)
-	Map.draw_to(self,game,Rect2(520,101,696,390),game.field_mode,true)
+	spaced(Vector2(520,77),"DISTRICT SURVEY" if game.has_method("wave_objective") else ("FIELD SURVEY" if game.field_mode else "WARD FLOOR PLAN"),15,INK,3)
+	if game.has_method("wave_objective"): game.draw_survey(self,Rect2(520,101,696,390))
+	else: Map.draw_to(self,game,Rect2(520,101,696,390),game.field_mode,true)
 	spaced(Vector2(520,530),"CURRENT OBJECTIVE",13,MUTED,3)
 	text_at(Vector2(520,563),objective(),24,INK)
 	draw_line(Vector2(520,587),Vector2(1216,587),AMBER,1)
 	text_at(Vector2(520,619),"TIME  "+game.format_time(game.elapsed),18,INK)
-	text_at(Vector2(783,619),"INFECTED NEUTRALIZED  %d" % game.kills,17,INK)
+	text_at(Vector2(783,619),("KILLS  %d" if game.has_method("wave_objective") else "INFECTED NEUTRALIZED  %d") % game.kills,17,INK)
 	if disconnected:
 		wrapped_text(Vector2(64,205),game.network_label.text,350,18,MUTED)
 		if connecting: wrapped_text(Vector2(64,281),"Loading the current shared run…",350,18,TEAL)
@@ -708,11 +710,13 @@ func draw_join() -> void:
 
 func draw_result() -> void:
 	draw_rect(Rect2(Vector2.ZERO,DESIGN),Color(.006,.013,.018,.56))
-	spaced(Vector2(101,85),"THE FIELD" if game.field_mode else "THE WARDS",14,MUTED,4)
+	spaced(Vector2(101,85),"RAZzle-dazzle" if game.has_method("wave_objective") else ("THE FIELD" if game.field_mode else "THE WARDS"),14,MUTED,4)
 	var title := "SIGNAL LOST" if game.state == "dead" else ("RELAY ONLINE" if game.field_mode else "QUARANTINE BROKEN")
+	if game.has_method("wave_objective") and game.state=="win": title = "EXTRACTED"
 	text_at(Vector2(96,155),title,48,AMBER if game.state == "dead" else INK)
 	var stats := "TIME  %s     /     ZOMBIE KILLS  %d" % [game.format_time(game.elapsed),game.kills]
-	if game.field_mode: stats += "     /     BUNNY KILLS  %d" % game.bunny_kills
+	if game.has_method("wave_objective"): stats = "TIME  %s     /     KILLS  %d     /     WAVE  %d" % [game.format_time(game.elapsed),game.kills,game.wave]
+	elif game.field_mode: stats += "     /     BUNNY KILLS  %d" % game.bunny_kills
 	stats += "     /     HEADSHOTS  %d" % game.headshots
 	text_at(Vector2(101,207),stats,20,INK)
 	draw_line(Vector2(101,233),Vector2(1175,233),Color(.55,.57,.52,.35),1)
@@ -723,7 +727,7 @@ func draw_result() -> void:
 		return
 	if game.field_mode:
 		if game.state == "dead" and has_checkpoint(): text_at(Vector2(101,287),"Japanese Church exit checkpoint available.",20,MUTED)
-		elif game.state == "win": text_at(Vector2(101,287),"The signal is restored.",20,MUTED)
+		elif game.state == "win": text_at(Vector2(101,287),"You made it past the treeline." if game.has_method("wave_objective") else "The signal is restored.",20,MUTED)
 		if not can_restart(): text_at(Vector2(101,331),"Waiting for the host to restart the team.",19,AMBER)
 	else:
 		for i in game.splits.size():
