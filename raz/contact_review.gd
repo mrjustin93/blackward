@@ -9,13 +9,13 @@ func capture_view(label:String):
 	root.get_texture().get_image().save_png(folder.path_join(label+".png"))
 	print("Captured ",label)
 func show():
-	var menu = load("res://raz/launch.tscn").instantiate()
-	root.add_child(menu)
+	change_scene_to_file("res://main.tscn")
+	await scene_changed
+	current_scene.menu_ui.choose_map(2)
 	await capture_view("launch")
-	menu.queue_free()
-	await process_frame
-	var run = load("res://raz/razzle.tscn").instantiate()
-	root.add_child(run)
+	current_scene.menu_ui.activate("play")
+	await scene_changed
+	var run = current_scene
 	for i in 4: await physics_frame
 	run.start_wave()
 	run.set_physics_process(false)

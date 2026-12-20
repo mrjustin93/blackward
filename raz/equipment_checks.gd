@@ -9,9 +9,10 @@ func _initialize(): call_deferred("test")
 func frames(n:int):
 	for i in n: await physics_frame
 func test():
-	change_scene_to_file("res://raz/launch.tscn")
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
-	current_scene.choose(0)
+	current_scene.menu_ui.choose_map(2)
+	current_scene.menu_ui.activate("play")
 	await scene_changed
 	var g = current_scene
 	await frames(5)
@@ -47,8 +48,9 @@ func test():
 	check(g.state=="run" and g.ammo.size()==2 and g.health==100 and g.wave==0,"solo retry")
 	g.ui_action("level_select")
 	await scene_changed
-	check(current_scene.scene_file_path=="res://raz/launch.tscn","return to standalone launcher")
-	current_scene.choose(0)
+	check(current_scene.scene_file_path=="res://main.tscn" and current_scene.selected_level==2,"return to Blackward with RAZ selected")
+	current_scene.menu_ui.choose_map(2)
+	current_scene.menu_ui.activate("play")
 	await scene_changed
 	await frames(5)
 	check(current_scene.state=="run" and current_scene.joined,"second launch")

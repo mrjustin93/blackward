@@ -1,10 +1,10 @@
 # RAZzle-dazzle
 
-Use Godot 4.7.2 Standard. The launcher is res://raz/launch.tscn. Use F6 on that scene, or run Play.sh from the unpacked Linux review bundle. The stock project start scene is unchanged. The Linux archive includes the official x86-64 editor binary to run the source offline. It imports local assets on first launch. Extract into a writable folder. If your desktop removes executable flags, run `bash Play.sh`. Use `bash Play.sh --rendering-method gl_compatibility` for the renderer used for review captures.
+Use Godot 4.7.2 Standard. Start Blackward with Play.cmd, F5 in Godot, or Play.sh from the unpacked Linux bundle. Toggle to RAZzle-dazzle beside The Wards and The Field, then press Play. The Linux archive includes the official x86-64 editor binary to run the source offline. It imports local assets on first launch. Extract into a writable folder. If your desktop removes executable flags, run `bash Play.sh`. Use `bash Play.sh --rendering-method gl_compatibility` for the renderer used for review captures.
 
 ## Co-op
 
-The host enters their own LAN IPv4 address and selects Host co-op. Each guest enters the same address and selects Join co-op. 127.0.0.1 is for two instances on one computer. Use the same build on all peers. This is Field-style direct WebSocket co-op for up to three players, with the host simulating gameplay. The default port is 18779. Use only on a trusted local network. No public relay, NAT traversal or split-screen mode is included in RAZ. Move next to a downed teammate for two seconds to revive them.
+Select RAZzle-dazzle, then Multiplayer. Choose Host RAZ LAN and enter your LAN IPv4 address. Guests choose Join RAZ LAN and enter the host’s address. 127.0.0.1 is for two instances on one computer. Use the same build on all peers. This is Field-style direct WebSocket co-op for up to three players, with the host simulating gameplay. The default port is 18779. Use only on a trusted local network. No public relay, NAT traversal or split-screen mode is included in RAZ. Move next to a downed teammate for two seconds to revive them.
 
 ## Survive
 
@@ -14,7 +14,7 @@ Hold the lot or explore beyond it. After six waves, kill the alpha and clear the
 - 1 and 2 select shotgun or rifle. Collect the flamethrower at the bus station for slot 3. Q cycles abilities and Shift uses one. E cycles grenades and G throws.
 - Walk near bottles to collect them. T throws beer, or unlit liquor if out of beer. V lights and throws liquor. Glass shatters on impact. Each run scatters 28 beer and four liquor bottles across the ditch, path, station and forest trail.
 - During a break, press X to claim one random team offer per player. Z buys armor for four shared credits. C buys ammunition for two. Shock removes armor. The forest ghost cannot be killed. Leave the woods to break pursuit.
-- B opens the bestiary. Use arrows to browse and B or Escape to close. The world continues in a live session. Read it safely in the launcher.
+- B opens the bestiary. Use arrows to browse and B or Escape to close. The world continues in a live session.
 - Controller shortcuts use Back plus LB or RB for glass or fire, A to claim or extract, D-pad left or right to buy armor or ammo, X for endless. Left stick click opens the bestiary. Other combat bindings follow Field.
 
 ## Build notes
@@ -23,7 +23,7 @@ The original project files retain their notices. See CREDITS.txt, GODOT-LICENSE.
 
 The six character forms adapt the credited vinish.dev rigged assets under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changes include vertex deformation, fur, an animated wolf morph, coloring, clothing, police insignia, ghost materials and animation timing. The portraits depict the same in-engine models.
 
-The existing files edited for integration are friends_field.gd (guest bounds), field_flamer.gd (hunter type), rifle_optic.gd (hunter highlights), and menu_ui.gd (objectives, survey and results). New content is grouped under raz/. No existing level is replaced.
+Integration touches game.gd (map selection), hud.gd (objective), ui_checks.gd (navigation), friends_field.gd (guest bounds), field_flamer.gd (hunter type), rifle_optic.gd (hunter highlights), and menu_ui.gd (objectives, survey and results). New content is grouped under raz/. No existing level is replaced.
 
 ## Verification
 
@@ -33,7 +33,7 @@ For a fresh inspection run `godot -s raz/review.gd` with RAZ_CAPTURES set to an 
 
 ## Playability audit revision
 
-Use the same revision for every participant. This is a standalone LAN level and uses a different scene and replication protocol from The Field. Exit all old copies before starting the new host. If a host cannot bind, confirm the IP belongs to the selected machine and the port is unused.
+Use the same revision for every participant. RAZ uses a different scene and replication protocol from The Field. Exit all old copies before starting the new host. If a host cannot bind, confirm the IP belongs to the selected machine and the port is unused.
 
 ### Gameplay fixes
 

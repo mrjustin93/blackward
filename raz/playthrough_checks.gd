@@ -32,9 +32,10 @@ func face(delta:Vector3):
 	g.pitch = atan2(delta.y,Vector2(delta.x,delta.z).length())
 	g.camera.rotation.x = g.pitch
 func test():
-	change_scene_to_file("res://raz/launch.tscn")
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
-	current_scene.choose(0)
+	current_scene.menu_ui.choose_map(2)
+	current_scene.menu_ui.activate("play")
 	await scene_changed
 	g = current_scene
 	g.encounter_rng.seed = 901

@@ -44,7 +44,7 @@ func check_main_menu() -> void:
 	var actions: Array = []
 	for item in game.menu_ui.items: actions.append(item.get_meta("action",""))
 	assert(actions == ["play","multiplayer","controls","preferences","quit"])
-	assert(game.menu_ui.tabs.size() == 2,"Both maps remain selectable on the main screen")
+	assert(game.menu_ui.tabs.size() == 3,"All three maps remain selectable on the main screen")
 	var text := "\n".join(game.menu_ui.visible_strings)
 	for forbidden in ["SELECT MAP","CHOOSE A MAP","Restore power.","Some things should","BLACKWARD","NEURAL QUARANTINE","SOLO","CO-OP","HOST","JOIN","players","BACK"]:
 		assert(not forbidden in text,"Unexpected main menu detail: "+forbidden)
@@ -58,6 +58,11 @@ func run() -> void:
 	freeze_game()
 	await capture("main-wards")
 	check_main_menu()
+	await key(KEY_LEFT)
+	assert(game.selected_level==2)
+	await capture("main-raz")
+	await key(KEY_RIGHT)
+	assert(game.selected_level==0)
 	game.menu_ui.activate("multiplayer")
 	await capture("shared-rooms-checking")
 	assert(game.state=="multiplayer" and game.menu_ui.room_buttons.size()==2)

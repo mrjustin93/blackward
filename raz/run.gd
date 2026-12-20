@@ -26,6 +26,7 @@ func build_world() -> void:
 
 func _ready() -> void:
 	super()
+	selected_level = RAZ_MAP
 	player.position = Vector3(0,.15,0)
 	player.rotation.y = 0
 	camera.far = 515
@@ -545,4 +546,7 @@ func fire_held() -> bool:
 
 func return_to_menu() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	get_tree().change_scene_to_file("res://raz/launch.tscn")
+	get_tree().set_meta("ui_selected_level",RAZ_MAP)
+	get_tree().set_meta("ui_open_map_select",true)
+	if controller_active: get_tree().set_meta("field_pad",active_pad)
+	get_tree().change_scene_to_file("res://main.tscn")

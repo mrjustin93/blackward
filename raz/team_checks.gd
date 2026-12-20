@@ -4,9 +4,12 @@ var g
 func _initialize(): call_deferred("test")
 func test():
 	var host := "--host-raz" in OS.get_cmdline_user_args()
-	change_scene_to_file("res://raz/launch.tscn")
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
-	current_scene.choose(1 if host else 2)
+	current_scene.menu_ui.choose_map(2)
+	current_scene.menu_ui.activate("multiplayer")
+	current_scene.menu_ui.activate("host" if host else "join")
+	current_scene.menu_ui.activate("join_submit")
 	await scene_changed
 	g = current_scene
 	if host and g.joined: print("HOST_READY")
