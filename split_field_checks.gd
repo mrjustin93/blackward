@@ -124,4 +124,7 @@ func run() -> void:
 	await scene_changed
 	check(current_scene.state=="multiplayer","Exit returns to multiplayer")
 	print("SPLIT FIELD CHECKS / ",failures," failures")
+	current_scene.queue_free()
+	await process_frame
+	await create_timer(.35).timeout
 	quit(1 if failures else 0)

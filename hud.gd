@@ -70,6 +70,7 @@ func _draw() -> void:
 	draw_reticle()
 	draw_context(hints)
 	draw_team()
+	draw_revive_feedback()
 
 func draw_objective() -> void:
 	if game.field_mode:
@@ -179,13 +180,7 @@ func draw_team() -> void:
 		bar(Rect2(190,y-7,70,3),clampf(hp/100.,0,1),RED if hp<=0 else TEAL)
 		slot += 1
 	var status: String = game.network_label.text
-	if game.health<=0:
-		centered(canvas_size*.5+Vector2(0,60),"DOWNED",22,RED)
-		var detail := "A teammate can revive you"
-		var revival_at := status.find("Being revived")
-		if revival_at>=0: detail = status.substr(revival_at)
-		centered(canvas_size*.5+Vector2(0,86),detail,16,INK)
-	elif status.contains("Host paused"):
+	if game.health>0 and status.contains("Host paused"):
 		centered(canvas_size*.5+Vector2(0,60),"HOST PAUSED",20,INK)
 	if status.contains("invite copied"): text_at(Vector2(44,y+27),"Team invite copied",12,TEAL)
 
@@ -201,13 +196,6 @@ func draw_room_team() -> void:
 		text_at(Vector2(44,y),"TEAMMATE %d" % (i+1),11,INK)
 		text_at(Vector2(145,y),"DOWN" if hp<=0 else "%d" % ceili(hp),11,RED if hp<=0 else MUTED)
 		bar(Rect2(190,y-7,70,3),clampf(hp/100.,0,1),RED if hp<=0 else TEAL)
-	if game.health<=0:
-		centered(canvas_size*.5+Vector2(0,60),"DOWNED",22,RED)
-		var detail := "A teammate can revive you"
-		var status: String = game.network_label.text
-		var revival_at := status.find("Being revived")
-		if revival_at>=0: detail = status.substr(revival_at)
-		centered(canvas_size*.5+Vector2(0,86),detail,16,INK)
 
 func draw_damage() -> void:
 	if game.hurt_flash>0:
@@ -304,3 +292,68 @@ func draw_mobile_hud() -> void:
 	draw_reticle()
 	if game.field_mode and game.health>0 and game.level.can_use_breaker():
 		centered(size*.5+Vector2(0,35),"Tap USE to restore power",14,INK)
+	draw_revive_feedback()
+
+
+func revive_feedback() -> Dictionary:
+	# Seconds come from the authoritative room/host; the HUD never starts or
+	# advances a revive. Missing fields remain compatible with older hosts.
+	if game==null or not ("joined" in game) or not game.joined: return {}
+	if "dedicated" in game and game.dedicated: return {}
+	if game.health<=0:
+		var seconds := float(game.revive_time.get(1,0.)) if game.hosting else float(game.get("local_revive_seconds") if game.get("local_revive_seconds")!=null else 0.)
+		return {"mode":"being_revived" if seconds>0 else "downed","target":0,"number":0,"seconds":seconds,"progress":clampf(seconds/2.,0.,1.),"distance":0.,"helping":false,"local":true}
+	var nearest := {}
+	for marker: Dictionary in Map.teammates(game):
+		if marker.hp>0: continue
+		var body = game.teammates[marker.id].body if game.hosting else game.avatars.get(marker.id)
+		if not is_instance_valid(body): continue
+		var distance: float = game.player.position.distance_to(body.position)
+		if not nearest.is_empty() and distance>=nearest.distance: continue
+		var seconds := 0.
+		if game.hosting: seconds = float(game.revive_time.get(marker.id,0.))
+		else:
+			var person: Array = game.remote_people[marker.id]
+			if person.size()>7: seconds = float(person[7])
+		var helping := distance<2. and seconds>0
+		var mode := "reviving" if helping else ("nearby" if distance<2. else ("teammate_reviving" if seconds>0 else "approach"))
+		nearest = {"mode":mode,"target":marker.id,"number":marker.number,"seconds":seconds,"progress":clampf(seconds/2.,0.,1.),"distance":distance,"helping":helping,"local":false}
+	return nearest
+
+func draw_revive_feedback() -> void:
+	var info := revive_feedback()
+	if info.is_empty(): return
+	var title := ""
+	var detail := ""
+	var tint := TEAL if info.seconds>0 else RED
+	var percent := "%d%%" % roundi(info.progress*100.)
+	match info.mode:
+		"downed":
+			title = "DOWNED"
+			detail = "A teammate must stay beside you for 2 seconds"
+		"being_revived":
+			title = "BEING REVIVED  /  "+percent
+			detail = "Your teammate is helping you up"
+		"reviving":
+			title = "REVIVING TEAMMATE %d  /  %s" % [info.number,percent]
+			detail = "Stay close until the bar fills"
+		"nearby":
+			title = "TEAMMATE %d DOWN" % info.number
+			detail = "Stay beside them for 2 seconds to revive"
+		"teammate_reviving":
+			title = "TEAMMATE %d BEING REVIVED  /  %s" % [info.number,percent]
+			detail = "A teammate is helping them up"
+		_:
+			title = "TEAMMATE %d DOWN  /  %d m" % [info.number,ceili(info.distance)]
+			detail = "Move within 2 m to revive them"
+	var compact: bool = bool(game.get("touch_mode"))
+	var width := minf(430.,canvas_size.x-32.)
+	var top := canvas_size.y*.65
+	var panel := Rect2(canvas_size.x*.5-width*.5,top,width,87.)
+	draw_rect(panel,Color("081115e8"))
+	draw_rect(panel,Color(tint,.8),false,1.)
+	centered(Vector2(canvas_size.x*.5,top+25.),title,16 if compact else 20,tint)
+	centered(Vector2(canvas_size.x*.5,top+46.),detail,12 if compact else 14,INK)
+	var progress := Rect2(panel.position+Vector2(18,61),Vector2(width-36,9))
+	bar(progress,info.progress,tint)
+	draw_rect(progress,Color(tint,.7),false,1.)

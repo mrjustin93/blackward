@@ -1,4 +1,5 @@
 extends SceneTree
+const Map := preload("res://hud_map.gd")
 ## Local multi-process QA driver. Excluded from releases; commands are files,
 ## never gameplay RPCs. Use only with the isolated check-shared-rooms.py runner.
 var game: Node3D
@@ -98,6 +99,8 @@ func apply_command(command: Dictionary) -> void:
 			var member: Dictionary = game.teammates[int(command.peer)]
 			member.body.position = vector(command.position)
 			member.body.velocity = Vector3.ZERO
+		"down":
+			game.teammates[int(command.peer)].hp = 0.
 		"inventory":
 			var member: Dictionary = game.teammates[int(command.peer)]
 			member.ammo = [17,83]
@@ -123,6 +126,11 @@ func write_report() -> void:
 		"ammo":game.ammo,"health":game.health,"elapsed":game.elapsed,"position":packed(game.player.position),
 		"message":game.network_label.text,"generation":game.generation,"avatars":game.avatars.keys(),
 		"powered":bool(game.level.powered) if game.field_mode else false,"members":{},"target":{}}
+	var map_teammates := []
+	for marker: Dictionary in Map.teammates(game):
+		map_teammates.append({"id":marker.id,"number":marker.number,"position":[marker.position.x,marker.position.y],"hp":marker.hp})
+	report.map_teammates = map_teammates
+	report.revive = game.hud.revive_feedback() if not game.dedicated else {}
 	for id: int in game.teammates:
 		var member: Dictionary = game.teammates[id]
 		report.members[str(id)] = {"position":packed(member.body.position),"hp":member.hp,"ammo":member.ammo}

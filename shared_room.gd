@@ -1,6 +1,7 @@
 extends "res://game.gd"
 ## One unattended authoritative room. All three player slots belong to clients.
 signal probe_completed(info: Dictionary)
+const JoinSpawn := preload("res://join_spawn.gd")
 const ROOM_VERSION := 2
 const TEAM_SIZE := 3
 const RECONNECT_SECONDS := 30.0
@@ -27,6 +28,7 @@ var remote_mobs := []
 var remote_hares := []
 var pickup_layout := []
 var revive_time := {}
+var local_revive_seconds := 0.0
 var team_checkpoint := {}
 var field_checkpoint := {}
 var ward_checkpoint := 0
@@ -209,7 +211,7 @@ func enter_room(version: int,map_name: String,token: String) -> void:
 
 func add_member(id: int,token: String,saved: Dictionary = {}) -> void:
 	var body := make_avatar(id,true)
-	body.position = safe_spawn()
+	body.position = safe_spawn(body)
 	teammates[id] = {"body":body,"token":token,"move":Vector2.ZERO,"yaw":-.08 if field_mode else 0.,"pitch":0.,"jump":false,"firing":false,"weapon":Field.STARTING_WEAPON if field_mode else 0,"hp":100.,"ammo":[40,180],"cooldown":0.,"ability":0.,"grenade":0.,"dash":0.,"dash_dir":Vector3.ZERO,"slow":false,"low":false,"light":true,"battery":BATTERY_SECONDS,"last":Time.get_ticks_msec()}
 	if not saved.is_empty():
 		for key in ["hp","ammo","weapon","battery","light","ability","grenade"]:
@@ -218,30 +220,23 @@ func add_member(id: int,token: String,saved: Dictionary = {}) -> void:
 		teammates[id].hp = maxf(1.,teammates[id].hp)
 	token_by_peer[id] = token
 
-func safe_spawn() -> Vector3:
-	var at: Vector3
+func safe_spawn(joining: CharacterBody3D = null) -> Vector3:
+	var fallback: Vector3
 	if field_mode:
-		at = Field.PLAYER_START
-		if not field_checkpoint.is_empty(): at = field_checkpoint.pose.origin
-		for member: Dictionary in teammates.values():
-			if member.hp>0:
-				at = member.body.position
-				break
+		fallback = Field.PLAYER_START
+		fallback.y = level.ground.elevation(fallback)+.12
+		if not field_checkpoint.is_empty(): fallback = field_checkpoint.pose.origin
 	else:
-		at = level.cell_to_world(level.rooms[current_ward].entry)
-	# Test capsule overlap against scenery and enemies before selecting an offset.
-	var shape := CapsuleShape3D.new()
-	shape.radius = .33
-	shape.height = 1.8
-	for offset: Vector3 in [Vector3(1.2,0,0),Vector3(-1.2,0,0),Vector3(0,0,1.2),Vector3(0,0,-1.2),Vector3.ZERO]:
-		var spot := at+offset
-		spot.y = level.ground.elevation(spot)+.12 if field_mode else .12
-		var query := PhysicsShapeQueryParameters3D.new()
-		query.shape = shape
-		query.transform.origin = spot+Vector3.UP*.94
-		query.collision_mask = 7
-		if get_world_3d().direct_space_state.intersect_shape(query,1).is_empty(): return spot
-	return at+Vector3.UP*.15
+		fallback = level.cell_to_world(level.rooms[current_ward].entry)+Vector3.UP*.12
+	var anchors: Array[Vector3] = []
+	var occupied: Array[Vector3] = []
+	for member: Dictionary in teammates.values():
+		if not is_instance_valid(member.body): continue
+		occupied.append(member.body.position)
+		if member.hp>0: anchors.append(member.body.position)
+	var excluded: Array[RID] = []
+	if is_instance_valid(joining): excluded.append(joining.get_rid())
+	return JoinSpawn.find_spot(self,anchors,fallback,occupied,excluded)
 
 @rpc("authority","call_remote","reliable")
 func accepted(round_number: int,token: String) -> void:
@@ -846,7 +841,7 @@ func broadcast_world() -> void:
 	var people := {}
 	for id: int in teammates:
 		var m: Dictionary = teammates[id]
-		people[id] = [m.body.position,m.body.rotation.y,m.hp,m.pitch,m.light,m.battery,m.weapon]
+		people[id] = [m.body.position,m.body.rotation.y,m.hp,m.pitch,m.light,m.battery,m.weapon,float(revive_time.get(id,0.))]
 	var mobs := []
 	for e in enemies:
 		mobs.append([e.kind,e.position,e.rotation.y,e.dead,e.velocity.length(),e.swing_time,e.active,e.hp,e.burn_left>0,e.ward,e.visible,e.student_style])
@@ -881,6 +876,7 @@ func world_frame(frame: Dictionary) -> void:
 		spawn_sync = true
 		sync_cursor()
 	host_phase = frame.phase
+	local_revive_seconds = float(frame.get("reviving",0.))
 	reset_countdown = frame.reset
 	var people: Dictionary = frame.people
 	var own := multiplayer.get_unique_id()
